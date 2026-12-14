@@ -164,9 +164,14 @@ def _handle_addon_update_packet(data, addr):
 
     Since 2.8.0 updates come only from GitHub (``github_updates``): the network receiver was
     removed, so nobody on the network can offer a package. True when the packet was one of
-    them, so it never reaches the control path.
+    them, so it never reaches the control path. ``addon_update_request`` (the app asking Blender
+    to update itself from GitHub, 2.8.0+) is not one of them and goes through.
     """
-    return b"addon_update_" in data
+    if b"addon_update_" not in data:
+        return False
+    obj = try_parse_udp_json(data.decode("utf-8", "replace").strip()) or {}
+    message_type = str(obj.get("type", "")).strip().lower()
+    return message_type.startswith("addon_update_") and message_type != "addon_update_request"
 
 
 def _dispatch_udp_commands_on_main_thread():
@@ -435,6 +440,16 @@ def _send_mode_sync_state(
         _send_camera_inventory_if_changed(scene=scene, addr=addr, force=True)
 
 
+def _with_update_fields(main, payload):
+    """Add whether a newer add-on is known (2.8.1+): the app offers to update Blender."""
+    try:
+        from . import remote_update
+        payload.update(remote_update.pong_fields(main.ADDON_VERSION))
+    except Exception as e:
+        debug_print(f"Could not add the update fields: {e}")
+    return payload
+
+
 def _build_pong_payload(request_data):
     main = get_main_module()
     version_suffix = f"{main.VERSION}:{main.SUFFIX.lower()}" if main.SUFFIX else main.VERSION
@@ -444,6 +459,7 @@ def _build_pong_payload(request_data):
         "recording": bool(main.recording or getattr(main, "recording_preparing", False)),
         "baking": bool(main.baking_in_progress),
     }
+    _with_update_fields(main, payload)
 
     if _is_object_mode():
         return object_control_mode.extend_pong_payload(payload, request_data)
@@ -711,12 +727,12 @@ def _process_json_command(obj, addr):
                         _main.udp_socket,
                         _addr,
                         "pong_routine",
-                        {
+                        _with_update_fields(_main, {
                             "version": version_suffix,
                             "isLightVersion": True,
                             "recording": bool(_main.recording or getattr(_main, "recording_preparing", False)),
                             "baking": bool(_main.baking_in_progress),
-                        },
+                        }),
                     )
                     if (
                         not _main.recording
@@ -782,6 +798,24 @@ def _process_json_command(obj, addr):
             return None
 
         bpy.app.timers.register(safe_set_active_camera, first_interval=0)
+        return
+
+    if msg_type == "addon_update_request":
+        # The phone asks Blender to update this add-on from its GitHub releases (it cannot send
+        # or pick a package). Progress goes back as addon_update_status.
+        def run_update_request(_addr=addr):
+            try:
+                _main = get_main_module()
+                from . import remote_update
+
+                def report(state, extra=None):
+                    send_udp_json(_main.udp_socket, _addr, "addon_update_status", {"state": state, **(extra or {})})
+
+                remote_update.handle_request(report)
+            except Exception as e:
+                debug_print(f"Error handling the app's update request: {e}")
+            return None
+        bpy.app.timers.register(run_update_request, first_interval=0)
         return
 
     if msg_type == "ping":

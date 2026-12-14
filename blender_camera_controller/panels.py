@@ -489,7 +489,6 @@ class BCC_PT_udp_server(bpy.types.Panel):
                     session = getattr(main_module_for_panel(), "control_session", None)
                     if session is not None and session.secure_active():
                         secure_col.label(text="Phone connected securely (QR)", icon='LOCKED')
-                    secure_col.prop(scene, "require_secure_connection", text="Require Secure Connection")
                     secure_col.label(text="Scan once: the phone remembers this computer.", icon='INFO')
                     secure_col.operator("bcc.forget_paired_phones", text="Forget Paired Phones", icon='UNLINKED')
                     

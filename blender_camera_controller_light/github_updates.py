@@ -63,6 +63,7 @@ _result = None
 _startup_scheduled = False
 _current_version = ()
 _on_downloaded = None
+_done_listeners = []  # called once with (state, message, latest) when the running check ends
 
 
 # --------------------------------------------------------------------------- pure helpers
@@ -212,14 +213,20 @@ def _startup_check():
     return None
 
 
-def start_check(manual: bool = True) -> bool:
-    """Start a check in the background. False if online access is off or one is running."""
+def start_check(manual: bool = True, on_done=None) -> bool:
+    """Start a check in the background. False if online access is off.
+
+    ``on_done(state, message, latest)`` runs on the main thread when the check ends; asking while
+    a check is already running joins that check instead of starting another one.
+    """
     global _worker, _result
     if not online_access_allowed():
         _set(STATE_DISABLED, "Turn on Allow Online Access (Preferences > System) to check GitHub.")
         return False
+    if on_done is not None:
+        _done_listeners.append(on_done)
     if _worker is not None and _worker.is_alive():
-        return False
+        return on_done is not None
     _set(STATE_CHECKING, "Checking GitHub for updates...")
     _result = None
     version = _current_version
@@ -253,6 +260,13 @@ def _poll():
                       "latest": result.get("latest", "")}
     _set(result["state"], result.get("message", ""), result.get("latest", ""))
     _redraw()
+    listeners = list(_done_listeners)
+    _done_listeners.clear()
+    for listener in listeners:
+        try:
+            listener(result["state"], result.get("message", ""), result.get("latest", ""))
+        except Exception:
+            pass
     return None
 
 

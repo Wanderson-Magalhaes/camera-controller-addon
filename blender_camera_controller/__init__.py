@@ -135,19 +135,6 @@ def update_streaming_video_settings(self, context):
         pass
 
 
-def update_require_secure_connection(self, context):
-    """Apply 'Require Secure Connection' to the running server at once."""
-    scene = self if self is not None else (context.scene if context else None)
-    main = sys.modules.get(__name__)
-    if scene is None or main is None:
-        return
-    required = bool(getattr(scene, "require_secure_connection", True))
-    main.require_secure_connection = required
-    session = getattr(main, "control_session", None)
-    if session is not None:
-        session.require_secure = required
-
-
 def update_streaming_manual_settings(self, context):
     scene = context.scene if context else getattr(bpy.context, "scene", None)
     if not scene:
@@ -1076,18 +1063,6 @@ def register():
             max=65535
         )
 
-        bpy.types.Scene.require_secure_connection = bpy.props.BoolProperty(
-            name="Require Secure Connection",
-            description=(
-                "Accept only phones paired with this computer (they scanned its QR code "
-                "once): commands are encrypted and authenticated, and anything else on "
-                "the network is refused. Unpaired phones are asked to scan the QR code. "
-                "On by default"
-            ),
-            default=True,
-            update=update_require_secure_connection,
-        )
-        
         # Streaming properties
         bpy.types.Scene.streaming_port = bpy.props.IntProperty(
             name="Streaming Port",
@@ -1641,7 +1616,6 @@ def unregister():
         del bpy.types.Scene.smooth_enabled
         del bpy.types.Scene.sync_live_motion_to_animation
         del bpy.types.Scene.udp_port
-        del bpy.types.Scene.require_secure_connection
         del bpy.types.Scene.streaming_port
         del bpy.types.Scene.streaming_jpeg_quality
         del bpy.types.Scene.streaming_capture_backend

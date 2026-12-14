@@ -37,8 +37,8 @@ in its panel. A newer version is downloaded, its SHA-256 is checked against the 
   phone stores it once (Android Keystore). Each connection derives a fresh session key
   (HMAC-SHA256 with a per-session salt); the pairing key never travels over the network.
 - **Control channel:** commands are sealed with AES-256-GCM and protected against replay.
-  *Require Secure Connection* is on by default: Blender accepts paired phones only and ignores any
-  unencrypted command. *Forget Paired Phones* revokes every pairing.
+  Blender accepts paired phones only and ignores any unencrypted command; this cannot be turned
+  off. *Forget Paired Phones* revokes every pairing.
 - **One phone at a time:** while a phone controls Blender, other phones are refused and told why.
 - **H.264 video:** every UDP datagram is AES-256-GCM sealed.
 - **Browser pages:** the camera view (MJPEG) and the Crop Configuration page require a private

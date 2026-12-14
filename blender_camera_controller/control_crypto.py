@@ -123,17 +123,15 @@ class ControlCipher:
 class AddonControlSession:
     """Add-on side policy for one UDP server session.
 
-    * A sealed datagram that opens marks its sender as a secure client. Several paired
-      phones can be connected at once: each one is remembered by its address.
-    * Plaintext is refused while any secure client was seen in the last 10 s, or
-      always when ``require_secure`` is set.
-    * Replies to a secure client are sealed; replies to a plaintext (older) app stay
-      plaintext.
+    * Only sealed datagrams that open with this session's key are accepted: the full add-on
+      always requires a paired phone (scanned QR code). Plaintext, forged and replayed
+      datagrams are dropped and counted in ``rejected``.
+    * A sealed datagram that opens marks its sender as a secure client, remembered by address;
+      replies to it are sealed.
     """
 
-    def __init__(self, session_key: bytes, require_secure: bool = False):
+    def __init__(self, session_key: bytes):
         self.cipher = ControlCipher(session_key, DIRECTION_ADDON_TO_APP)
-        self.require_secure = bool(require_secure)
         self.secure_peers: dict = {}  # address -> time it last sent a sealed datagram
         self.secure_addr = None  # the most recent secure client (shown in the panel)
         self.rejected = 0
@@ -163,10 +161,9 @@ class AddonControlSession:
                 self.secure_peers[addr] = time.monotonic()
                 self.secure_addr = addr
             return plaintext
-        if self.require_secure or self.secure_active():
-            self.rejected += 1
-            return None
-        return data
+        # Plaintext is never a command: the phone must be paired.
+        self.rejected += 1
+        return None
 
     def wrap(self, addr, payload: bytes) -> bytes:
         with self._lock:
