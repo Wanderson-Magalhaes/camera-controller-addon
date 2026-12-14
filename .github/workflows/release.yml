@@ -48,7 +48,7 @@ jobs:
   # (no engine, MJPEG) still covers Macs then.
   engine-macos:
     name: Engine macOS
-    runs-on: macos-14
+    runs-on: macos-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
