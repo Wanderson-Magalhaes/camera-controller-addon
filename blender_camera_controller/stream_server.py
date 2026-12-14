@@ -630,7 +630,9 @@ class WebScreenStreamer:
         if native is None:
             self._install_video_publisher(generation, None, {
                 "state": "error", "probe": {}, "engine": "native",
-                "message": f"No native engine for {video_stream.platform_tag()} in this add-on"})
+                "message": ("H.264 is not available on Linux (MJPEG only)"
+                            if video_stream.platform_tag().startswith("linux")
+                            else f"No native engine for {video_stream.platform_tag()} in this add-on")})
             return
         publisher = video_stream.NativeStreamerProcess(
             native, key, fps=self.target_fps,

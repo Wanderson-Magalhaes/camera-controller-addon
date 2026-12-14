@@ -19,7 +19,7 @@ The Android app is a separate, closed-source product available on Google Play.
 
 1. Download the ZIP for your system from **Releases**:
    - `blender_camera_controller-<version>-windows-x64.zip` (or `-windows-arm64`, `-macos-arm64`, `-macos-x64`): full add-on with the native H.264 engine;
-   - `blender_camera_controller-<version>.zip`: full add-on without the native engine (Linux for now: MJPEG only);
+   - `blender_camera_controller-<version>-linux-mjpeg-only.zip`: full add-on for **Linux, MJPEG only** (see below);
    - `blender_camera_controller_light-<version>.zip`: Light edition.
 2. Drag the ZIP onto the Blender window, or *Edit → Preferences → Get Extensions → ⌄ → Install from Disk*. Do not unzip it.
 3. Requires Blender 4.2 or newer.
@@ -66,8 +66,15 @@ cargo build --release
 cargo test
 ```
 
-The Linux engine (PipeWire + VAAPI) is not written yet; there the phone gets MJPEG. The add-on picks
-`bin/<platform>/bcc-streamer[.exe]` for the running system and architecture by itself.
+The add-on picks `bin/<platform>/bcc-streamer[.exe]` for the running system and architecture by itself.
+
+### Linux: MJPEG only
+
+There is no H.264 engine for Linux, on purpose. Windows and macOS encode with the H.264 encoder that
+ships with the operating system (Media Foundation, VideoToolbox), which is licensed by Microsoft and
+Apple. Linux has no such licensed system encoder, and this project cannot license one to ship, so
+the Linux package streams MJPEG only. Everything else works the same. Screen capture on Linux needs
+an X11 session (Wayland is not supported yet).
 
 ## License
 

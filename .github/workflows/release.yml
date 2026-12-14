@@ -61,8 +61,8 @@ jobs:
   # Built on Apple silicon for both architectures. The encoder self-test runs here on synthetic
   # frames (a CI Mac has no Screen Recording permission, so capture is tested on a real Mac).
   # continue-on-error: a macOS problem (or no free Mac runner) never blocks the Windows release;
-  # the generic package (no engine, MJPEG) covers Macs then, and "Complete release" can add the
-  # macOS packages later.
+  # Macs then fall back to the MJPEG-only package, and "Complete release" can add the macOS
+  # packages later.
   engine-macos:
     name: Engine macOS
     runs-on: macos-latest
@@ -99,7 +99,8 @@ jobs:
           name: engine-macos-x64
           path: core/bcc-streamer/target/x86_64-apple-darwin/release/bcc-streamer
 
-  # Linux is not implemented yet (PipeWire capture + VAAPI); the generic package covers it.
+  # Linux has no H.264 engine on purpose (patent licensing of H.264 encoders): it gets the
+  # *-linux-mjpeg-only.zip package.
 
   release:
     needs: [engine-windows, engine-macos]
@@ -139,11 +140,26 @@ jobs:
           tag="${{ inputs.complete_release || github.ref_name }}"
           version=$(grep -Po '^version = "\K[^"]+' blender_camera_controller/blender_manifest.toml)
           test "v$version" = "$tag" || { echo "Tag $tag does not match add-on $version"; exit 1; }
+      - name: Release description (which file is for which system)
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.complete_release == ''
+        run: |
+          version=$(grep -Po '^version = "\K[^"]+' blender_camera_controller/blender_manifest.toml)
+          sed "s/<version>/$version/g" tools/release_body.md > release_body.md
+      - name: Replace an earlier release of the same version
+        # Re-tagging a version (only before it is announced) must not leave the earlier build's
+        # files, under names no longer produced, next to the new ones.
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.complete_release == ''
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Replacing the existing $GITHUB_REF_NAME release (its tag now points to $GITHUB_SHA)."
+            gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes
+          fi
       - name: Publish the GitHub release
         if: startsWith(github.ref, 'refs/tags/v') && inputs.complete_release == ''
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          body_path: release_body.md
           generate_release_notes: true
       - name: Complete the existing release with missing packages
         if: inputs.complete_release != ''

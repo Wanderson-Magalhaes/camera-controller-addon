@@ -6,8 +6,8 @@ Produces, for the version in blender_camera_controller/blender_manifest.toml:
 
 * ``blender_camera_controller-<version>-<platform>.zip`` per ``--engine`` given
   (full add-on with that platform's native streaming engine in ``bin/<platform>/``),
-* ``blender_camera_controller-<version>.zip`` (full add-on, no native engine:
-  for systems without an engine: the phone gets MJPEG),
+* ``blender_camera_controller-<version>-linux-mjpeg-only.zip`` (full add-on, no native engine:
+  Linux, where H.264 is not offered for patent-licensing reasons: the phone gets MJPEG),
 * ``blender_camera_controller_light-<version>.zip``,
 * ``SHA256SUMS.txt`` covering every ZIP.
 
@@ -84,7 +84,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args.out.mkdir(parents=True, exist_ok=True)
     packages = [build_zip(args.out / f"blender_camera_controller-{version}-{p}.zip", FULL, (p, b)) for p, b in engines]
-    packages.append(build_zip(args.out / f"blender_camera_controller-{version}.zip", FULL))
+    # Linux gets no H.264 engine (patent licensing): the add-on there streams MJPEG only.
+    packages.append(build_zip(args.out / f"blender_camera_controller-{version}-linux-mjpeg-only.zip", FULL))
     packages.append(build_zip(args.out / f"blender_camera_controller_light-{version}.zip", LIGHT))
 
     lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in packages]

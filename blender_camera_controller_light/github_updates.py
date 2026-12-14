@@ -16,8 +16,9 @@ which shows the usual Install / Discard box. Nothing is installed without a clic
 
 Release assets (made by the public repository's release workflow):
 ``blender_camera_controller-<version>-<platform>.zip`` (full add-on with the native
-streaming engine for that platform), ``blender_camera_controller-<version>.zip``
-(full add-on without an engine), ``blender_camera_controller_light-<version>.zip``.
+streaming engine for that platform: Windows, macOS),
+``blender_camera_controller-<version>-linux-mjpeg-only.zip`` (full add-on without an engine, for
+Linux, where H.264 is not offered), ``blender_camera_controller_light-<version>.zip``.
 
 Network and disk work runs in a worker thread; bpy is touched only from the
 main-thread timer. This file is identical in both editions.
@@ -90,11 +91,21 @@ def platform_tag(system: str | None = None, machine: str | None = None) -> str:
     return f"linux-{arch}"
 
 
+LINUX_MJPEG_ONLY = "linux-mjpeg-only"
+
+
 def candidate_asset_names(edition_id: str, version: str, platform_name: str) -> list[str]:
     """Preferred asset first: the full add-on with this platform's engine, then without one."""
     if edition_id.endswith("_light"):
         return [f"{edition_id}-{version}.zip"]
-    return [f"{edition_id}-{version}-{platform_name}.zip", f"{edition_id}-{version}.zip"]
+    # This system's package first. On Linux there is none: the MJPEG-only package is the one.
+    # It also stands in on any system whose package is missing from a release, and the bare name
+    # is what releases before the MJPEG-only name used.
+    return [
+        f"{edition_id}-{version}-{platform_name}.zip",
+        f"{edition_id}-{version}-{LINUX_MJPEG_ONLY}.zip",
+        f"{edition_id}-{version}.zip",
+    ]
 
 
 def pick_asset(release: dict, edition_id: str, platform_name: str):

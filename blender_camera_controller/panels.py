@@ -83,6 +83,10 @@ def draw_streaming_codec_settings(layout, scene, active):
             has_engine, tag = False, "this system"
         if has_engine:
             hint.label(text="Size, bitrate and encoder are set automatically.", icon='INFO')
+        elif tag.startswith("linux"):
+            # On purpose: no H.264 encoder can be shipped for Linux (patent licensing).
+            hint.alert = True
+            hint.label(text="H.264 is not available on Linux: the phone uses MJPEG.", icon='ERROR')
         else:
             hint.alert = True
             hint.label(text=f"No native engine for {tag}: phone uses MJPEG.", icon='ERROR')
