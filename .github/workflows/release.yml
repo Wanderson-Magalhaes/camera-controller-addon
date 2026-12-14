@@ -3,8 +3,12 @@
 name: Release
 
 on:
+  # A tag such as v2.8.1 builds and publishes a release. A push to main or a pull request builds
+  # and checks everything the same way, without publishing (the publish step needs a tag).
   push:
     tags: ["v*"]
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
