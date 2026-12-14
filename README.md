@@ -4,6 +4,20 @@ Control Blender's camera from your phone with the **Camera Controller** Android 
 rotation, walk, height, zoom, World Tracking (ARCore), recording, and a live view of the
 camera on the phone.
 
+> [!IMPORTANT]
+> ### Get the Camera Controller app on Google Play
+>
+> <a href="https://play.google.com/store/apps/details?id=com.wpm.blender_camera_controller"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="72"></a>
+>
+> Try it for free in Demo mode, then unlock Plus with an access plan on Google Play.
+>
+> <sub>Prefer a permanent license instead of a Google Play plan? Buy a lifetime Plus license key on
+> [Gumroad](https://blender-addons.gumroad.com/l/blender_camera_controller_addon) and register it in the app.</sub>
+
+The Android app is **closed-source commercial software**. Only what is in this repository, the
+Blender add-ons and their streaming engine, is open source, released under the GPL as Blender's
+add-on guidelines require.
+
 This repository holds the open-source parts:
 
 | Folder | What it is |
@@ -12,8 +26,6 @@ This repository holds the open-source parts:
 | `blender_camera_controller_light/` | Light add-on: control only, no extra dependencies, no streaming |
 | `core/bcc-streamer/` | Native low-latency streaming engine (Rust): GPU capture + hardware H.264 |
 | `tools/package_release.py` | Builds the release ZIPs and `SHA256SUMS.txt` |
-
-The Android app is a separate, closed-source product available on Google Play.
 
 ## Install
 
