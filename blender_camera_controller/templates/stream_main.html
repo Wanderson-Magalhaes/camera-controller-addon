@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Blender Live View</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1c1e26;
+            color: #abb2bf;
+            line-height: 1.6;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .stream-viewer {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        .overlay-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .stream-image {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .overlay-info {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(180deg, rgba(44, 49, 58, 0.95) 0%, rgba(44, 49, 58, 0.7) 50%, transparent 100%);
+            padding: 0.9375em 1.25em;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            pointer-events: auto;
+        }
+
+        .title {
+            color: #61afef;
+            font-size: 1.25em;
+            font-weight: 600;
+            text-shadow: 0 0.125em 0.25em rgba(0, 0, 0, 0.8);
+            margin: 0;
+            flex-shrink: 0;
+        }
+
+        .reload-btn {
+            background: rgba(97, 175, 239, 0.2);
+            border: 0.0625em solid #61afef;
+            color: #61afef;
+            padding: 0.375em 0.75em;
+            border-radius: 100px;
+            cursor: pointer;
+            font-size: 0.75em;
+            transition: all 0.3s ease;
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 0.375em;
+            font-family: inherit;
+            backdrop-filter: blur(10px);
+            flex-shrink: 0;
+        }
+
+        .reload-btn:hover {
+            background: rgba(97, 175, 239, 0.4);
+            box-shadow: 0 0.25em 0.75em rgba(97, 175, 239, 0.3);
+            transform: translateY(-0.0625em);
+        }
+
+        .reload-btn svg {
+            width: 0.875em;
+            height: 0.875em;
+            fill: currentColor;
+        }
+
+        .stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.625em;
+            justify-content: center;
+            pointer-events: auto;
+            flex: 1;
+            margin: 0 1.25em;
+        }
+
+        .stat-item {
+            background: rgba(44, 49, 58, 0.95);
+            padding: 0.375em 0.625em;
+            border-radius: 100px;
+            font-size: 0.6875em;
+            backdrop-filter: blur(10px);
+            border: 0.0625em solid #3e4451;
+            display: flex;
+            align-items: center;
+            gap: 0.375em;
+            color: #abb2bf;
+            flex-shrink: 0;
+        }
+
+        .stat-item svg {
+            width: 0.75em;
+            height: 0.75em;
+            fill: currentColor;
+        }
+
+        .stat-item.fps {
+            color: #98c379;
+        }
+
+        .stat-item.resolution {
+            color: #61afef;
+        }
+
+        .stat-item.capture {
+            color: #e06c75;
+        }
+
+        .stat-item.mjpeg {
+            color: #c678dd;
+        }
+
+        .stat-item.clients {
+            color: #56b6c2;
+        }
+
+        .stat-item.status {
+            color: #e5c07b;
+        }
+
+        .stat-item.error {
+            color: #e06c75;
+        }
+
+        /* Status Messages */
+        .status {
+            position: absolute;
+            top: 1.25em;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 0.75em 1em;
+            border-radius: 0.5em;
+            display: none;
+            z-index: 20;
+            pointer-events: auto;
+            backdrop-filter: blur(10px);
+            font-size: 0.8em;
+            width: 80%;
+            max-width: 75em;
+            min-width: 25em;
+            box-shadow: 0 0.25em 1.25em rgba(0, 0, 0, 0.3);
+            border: 0.0625em solid rgba(255, 255, 255, 0.1);
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75em;
+        }
+
+        .status.success {
+            background-color: rgba(152, 195, 121, 0.95);
+            border-color: #98c379;
+            color: #2c313a;
+        }
+
+        .status.error {
+            background-color: rgba(224, 108, 117, 0.95);
+            border-color: #e06c75;
+            color: #ffffff;
+        }
+
+        .status-content {
+            flex: 1;
+            line-height: 1.4;
+        }
+
+        .status-close {
+            background: none;
+            border: none;
+            color: inherit;
+            cursor: pointer;
+            padding: 0.25em;
+            border-radius: 0.25em;
+            font-size: 1em;
+            line-height: 1;
+            opacity: 0.7;
+            transition: opacity 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        .status-close:hover {
+            opacity: 1;
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+        
+        /* Mobile responsiveness */
+        @media (max-width: 768px) {
+            .overlay-info {
+                padding: 0.625em 0.9375em;
+            }
+
+            .title {
+                font-size: 1.125em;
+            }
+
+            .reload-btn {
+                padding: 0.3125em 0.625em;
+                font-size: 0.6875em;
+            }
+
+            .stats {
+                gap: 0.5em;
+            }
+
+            .stat-item {
+                font-size: 0.625em;
+                padding: 0.3125em 0.5em;
+            }
+
+            .status {
+                width: 95%;
+                min-width: 18.75em;
+                font-size: 0.75em;
+                padding: 0.625em 0.75em;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .overlay-info {
+                padding: 0.5em 0.75em;
+            }
+
+            .title {
+                font-size: 1em;
+            }
+
+            .header {
+                flex-direction: column;
+                gap: 0.5em;
+                align-items: center;
+            }
+
+            .stats {
+                flex-direction: column;
+                align-items: center;
+                margin: 0;
+            }
+
+            .stat-item {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="stream-viewer">
+            <div class="overlay-container">
+                <img id="streamImage" class="stream-image" alt="Blender Live View">
+                            <div class="overlay-info">
+                <div class="header">
+                    <h1 class="title">Blender Live View</h1>
+                    <div class="stats" id="stats">
+                        <div class="stat-item">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                            </svg>
+                            Loading stats...
+                        </div>
+                    </div>
+                    <button class="reload-btn" onclick="reloadPage()">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+                        </svg>
+                        Reload
+                    </button>
+                </div>
+            </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Message -->
+    <div class="status" id="statusMessage">
+        <div class="status-content" id="statusContent"></div>
+        <button class="status-close" onclick="closeStatusMessage()">&times;</button>
+    </div>
+    
+    <script>
+        // ==========================================
+        // 🚀 DEVELOPMENT MODE CONFIGURATION
+        // ==========================================
+        // Set these variables to enable DEV mode with Live Server
+        // When both are filled, fetches data from real Blender server
+        // When empty, uses relative URLs (normal operation)
+        
+        const DEV_MODE_IP = "";                  // Set your Blender server IP here (e.g., "192.168.1.20")
+        const DEV_MODE_PORT = "8080";               // Set your streaming server port here (e.g., "8080")
+        
+        // Auto-detect dev mode
+        const IS_DEV_MODE = DEV_MODE_IP && DEV_MODE_PORT && window.location.hostname === "127.0.0.1";
+        const SERVER_BASE = IS_DEV_MODE ? `http://${DEV_MODE_IP}:${DEV_MODE_PORT}` : "";
+        
+        // Log dev mode status
+        if (IS_DEV_MODE) {
+            console.log(`🚀 DEV MODE: Fetching data from ${SERVER_BASE}`);
+        } else {
+            console.log("📱 NORMAL MODE: Using relative URLs");
+        }
+        
+        const STREAM_RECONNECT_DELAY_MS = 1000;
+        let reconnectTimeout = null;
+        let streamRequestNonce = 0;
+
+        // Access token from Blender (also kept in a cookie by the server).
+        const ACCESS_TOKEN = new URLSearchParams(window.location.search).get('t');
+        const TOKEN_QUERY = ACCESS_TOKEN ? `t=${encodeURIComponent(ACCESS_TOKEN)}` : '';
+
+        function buildStreamUrl() {
+            return TOKEN_QUERY ? `${SERVER_BASE}/stream?${TOKEN_QUERY}` : `${SERVER_BASE}/stream`;
+        }
+
+        function connectStream(forceReload = false) {
+            const img = document.getElementById('streamImage');
+            if (!img) return;
+
+            const baseStreamUrl = buildStreamUrl();
+            const nextUrl = forceReload
+                ? `${baseStreamUrl}?t=${Date.now()}_${streamRequestNonce++}`
+                : baseStreamUrl;
+
+            if (forceReload || img.getAttribute('src') !== nextUrl) {
+                console.log(`Connecting stream: ${nextUrl}`);
+                img.src = nextUrl;
+            }
+        }
+
+        function scheduleStreamReconnect() {
+            if (reconnectTimeout) return;
+            reconnectTimeout = setTimeout(() => {
+                reconnectTimeout = null;
+                connectStream(true);
+            }, STREAM_RECONNECT_DELAY_MS);
+        }
+
+        const streamImage = document.getElementById('streamImage');
+        streamImage.addEventListener('load', () => {
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+                reconnectTimeout = null;
+            }
+        });
+        streamImage.addEventListener('error', () => {
+            console.warn('Stream connection failed, scheduling reconnect...');
+            scheduleStreamReconnect();
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            connectStream();
+        });
+        // ==========================================
+
+        function showStatusMessage(message, type = 'success') {
+            const statusEl = document.getElementById('statusMessage');
+            const statusContent = document.getElementById('statusContent');
+            
+            statusContent.innerHTML = message;
+            statusEl.className = `status ${type}`;
+            statusEl.style.display = 'flex';
+        }
+
+        function closeStatusMessage() {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.style.display = 'none';
+        }
+
+        function updateStats() {
+            fetch(SERVER_BASE + '/status' + (TOKEN_QUERY ? `?${TOKEN_QUERY}` : ''))
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('stats').innerHTML = `
+                        <div class="stat-item fps">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                            </svg>
+                            Capture FPS: ${data.fps.toFixed(2)}
+                        </div>
+                        <div class="stat-item mjpeg">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5l-1 1v2h8v-2l-1-1h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 12H3V5h18v10z"/>
+                            </svg>
+                            MJPEG FPS: ${data.mjpeg_fps ? data.mjpeg_fps.toFixed(2) : '0.00'}
+                        </div>
+                        <div class="stat-item clients">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M16 4c0-1.11.89-2 2-2s2 .89 2 2-.89 2-2 2-2-.89-2-2zm4 18v-6h2.5l-2.54-7.63A1.5 1.5 0 0 0 18.54 8H17c-.8 0-1.54.37-2.01 1l-1.7 2.26V9H12v11h6zm-8-9.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5S14.33 14 13.5 14 12 13.33 12 12.5zM5.5 6c1.11 0 2-.89 2-2s-.89-2-2-2-2 .89-2 2 .89 2 2 2zm2 16v-6H9V9H2v11h5.5z"/>
+                            </svg>
+                            Clients: ${data.clients || 0}
+                        </div>
+                        <div class="stat-item resolution">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5l-1 1v2h8v-2l-1-1h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 12H3V5h18v10z"/>
+                            </svg>
+                            Resolution: ${data.resolution[0]}x${data.resolution[1]}
+                        </div>
+                        <div class="stat-item capture">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z"/>
+                            </svg>
+                            Capture Area: ${data.capture_area[0]}x${data.capture_area[1]}
+                        </div>
+                        <div class="stat-item status">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                            </svg>
+                            Status: ${data.running ? 'Running' : 'Stopped'}
+                        </div>
+                    `;
+                })
+                .catch(error => {
+                    document.getElementById('stats').innerHTML = `
+                        <div class="stat-item error">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                            </svg>
+                            Error loading stats
+                        </div>
+                    `;
+                });
+        }
+        
+        function reloadPage() {
+            showStatusMessage('Reloading stream...', 'success');
+            setTimeout(() => {
+                window.location.reload();
+            }, 500);
+        }
+        
+        // Auto-refresh functionality for crop updates
+        function checkForRefreshSignal() {
+            // Only respond to refresh signals if this is actually a streaming page
+            if (!window.location.pathname.includes('/stream') && !window.location.pathname === '/') {
+                return false; // Not a streaming page
+            }
+            
+            try {
+                const refreshData = localStorage.getItem('bcc_refresh_streaming');
+                if (refreshData) {
+                    const parsed = JSON.parse(refreshData);
+                    const now = Date.now();
+                    
+                    // Check if this is a recent refresh signal (within 10 seconds)
+                    if (now - parsed.timestamp <= 10000 && parsed.action === 'refresh') {
+                        console.log('Streaming page: Received refresh signal from settings page');
+                        
+                        // Clear the signal so other tabs don't also refresh
+                        localStorage.removeItem('bcc_refresh_streaming');
+                        
+                        // Show refresh notification
+                        showStatusMessage('Refreshing stream with new crop area...', 'success');
+                        
+                        // Force complete page reload by opening current URL again
+                        setTimeout(() => {
+                            console.log('Streaming page: Opening fresh streaming page...');
+                            
+                            // Get current URL and open it again (forces fresh connection)
+                            const currentUrl = window.location.href;
+                            
+                            // Open in same window (replaces current page)
+                            window.location.href = currentUrl;
+                                
+                        }, 1000);
+                        
+                        return true; // Signal was consumed
+                    }
+                }
+            } catch (error) {
+                console.error('Error checking refresh signal:', error);
+            }
+            return false;
+        }
+        
+        // Listen for BroadcastChannel messages (only on streaming pages)
+        if (typeof BroadcastChannel !== 'undefined' && 
+            (window.location.pathname.includes('/stream') || window.location.pathname === '/')) {
+            const channel = new BroadcastChannel('bcc_streaming_refresh');
+            channel.onmessage = function(event) {
+                if (event.data.action === 'refresh') {
+                    console.log('Streaming page: Received refresh broadcast from settings page');
+                    
+                    // Clear any localStorage signal since we got the direct message
+                    localStorage.removeItem('bcc_refresh_streaming');
+                    
+                    // Show refresh notification
+                    showStatusMessage('Refreshing stream with new crop area...', 'success');
+                    
+                    // Force complete page reload by opening current URL again
+                    setTimeout(() => {
+                        console.log('Streaming page: Opening fresh streaming page via broadcast...');
+                        
+                        // Get current URL and open it again (forces fresh connection)
+                        const currentUrl = window.location.href;
+                        
+                        // Open in same window (replaces current page)
+                        window.location.href = currentUrl;
+                            
+                    }, 1000);
+                }
+            };
+        }
+        
+        // Check for refresh signals every 1 second
+        setInterval(checkForRefreshSignal, 1000);
+        
+        // Update stats every 2 seconds
+        setInterval(updateStats, 2000);
+        updateStats();
+    </script>
+</body>
+</html>

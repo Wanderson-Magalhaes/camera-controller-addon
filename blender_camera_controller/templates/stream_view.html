@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Blender Stream</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            background: #1C1E26;
+        }
+        .stream-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #1C1E26;
+        }
+        .stream-image {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            object-fit: contain;
+            transition: all 0.3s ease;
+        }
+
+        body.width-fill-mode .stream-image {
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            max-width: none;
+            max-height: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="stream-container">
+        <img id="streamImage" class="stream-image" alt="Blender Stream">
+    </div>
+    
+    <script>
+        // ==========================================
+        // 🚀 DEVELOPMENT MODE CONFIGURATION
+        // ==========================================
+        // Set these variables to enable DEV mode with Live Server
+        // When both are filled, fetches data from real Blender server
+        // When empty, uses relative URLs (normal operation)
+        
+        const DEV_MODE_IP = "";                  // Set your Blender server IP here (e.g., "192.168.1.20")
+        const DEV_MODE_PORT = "8080";               // Set your streaming server port here (e.g., "8080")
+        
+        // Auto-detect dev mode
+        const IS_DEV_MODE = DEV_MODE_IP && DEV_MODE_PORT && window.location.hostname === "127.0.0.1";
+        const SERVER_BASE = IS_DEV_MODE ? `http://${DEV_MODE_IP}:${DEV_MODE_PORT}` : "";
+        
+        // Log dev mode status
+        if (IS_DEV_MODE) {
+            console.log(`🚀 DEV MODE: Fetching data from ${SERVER_BASE}`);
+        } else {
+            console.log("📱 NORMAL MODE: Using relative URLs");
+        }
+        
+        const FIT_MODE = new URLSearchParams(window.location.search).get('fit') || 'contain';
+        const STREAM_RECONNECT_DELAY_MS = 1000;
+        let reconnectTimeout = null;
+        let streamRequestNonce = 0;
+        let lastStreamUrl = '';
+
+        function applyFitModeClass() {
+            document.body.classList.toggle('width-fill-mode', FIT_MODE === 'width_fill');
+        }
+
+        function buildStreamUrl() {
+            const pixelRatio = window.devicePixelRatio || 1;
+            const w = Math.round(window.innerWidth * pixelRatio);
+            const h = Math.round(window.innerHeight * pixelRatio);
+
+            let streamUrl = `${SERVER_BASE}/stream?fit=${FIT_MODE}`;
+            if (FIT_MODE === 'width_fill') {
+                streamUrl += `&w=${w}&h=${h}`;
+            }
+            // Access token from Blender (also kept in a cookie by the server).
+            const token = new URLSearchParams(window.location.search).get('t');
+            if (token) {
+                streamUrl += `&t=${encodeURIComponent(token)}`;
+            }
+            return streamUrl;
+        }
+
+        function updateStreamSource(forceReload = false) {
+            const img = document.getElementById('streamImage');
+            if (!img) return;
+
+            const baseStreamUrl = buildStreamUrl();
+            const streamUrl = forceReload
+                ? `${baseStreamUrl}&t=${Date.now()}_${streamRequestNonce++}`
+                : baseStreamUrl;
+
+            if (forceReload || lastStreamUrl !== baseStreamUrl || img.getAttribute('src') !== streamUrl) {
+                console.log(`Setting stream URL: ${streamUrl}`);
+                lastStreamUrl = baseStreamUrl;
+                img.src = streamUrl;
+            }
+        }
+
+        function scheduleStreamReconnect() {
+            if (reconnectTimeout) return;
+            reconnectTimeout = setTimeout(() => {
+                reconnectTimeout = null;
+                updateStreamSource(true);
+            }, STREAM_RECONNECT_DELAY_MS);
+        }
+
+        function resizeImage() {
+            const img = document.getElementById('streamImage');
+            const container = document.querySelector('.stream-container');
+            
+            if (!img || !container) return;
+            
+            // Get viewport dimensions
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            
+            // Wait for image to load to get its natural dimensions
+            if (img.naturalWidth === 0 || img.naturalHeight === 0) {
+                // Image not loaded yet, try again in a bit
+                setTimeout(resizeImage, 100);
+                return;
+            }
+            
+            // Calculate aspect ratios
+            const imageAspectRatio = img.naturalWidth / img.naturalHeight;
+            const viewportAspectRatio = viewportWidth / viewportHeight;
+            
+            console.log('Image dimensions:', img.naturalWidth, 'x', img.naturalHeight);
+            console.log('Viewport dimensions:', viewportWidth, 'x', viewportHeight);
+            console.log('Image aspect ratio:', imageAspectRatio.toFixed(2));
+            console.log('Viewport aspect ratio:', viewportAspectRatio.toFixed(2));
+
+            if (FIT_MODE === 'width_fill') {
+                img.style.width = '100vw';
+                img.style.height = '100vh';
+                img.style.maxHeight = 'none';
+                img.style.maxWidth = 'none';
+                console.log('Sizing by width-fill mode');
+                return;
+            }
+            
+            if (imageAspectRatio > viewportAspectRatio) {
+                // Image is wider relative to viewport - constrain by width
+                img.style.width = '100vw';
+                img.style.height = 'auto';
+                img.style.maxHeight = '100vh';
+                img.style.maxWidth = 'none';
+                console.log('Sizing by width (image is wider)');
+            } else {
+                // Image is taller relative to viewport - constrain by height
+                img.style.height = '100vh';
+                img.style.width = 'auto';
+                img.style.maxWidth = '100vw';
+                img.style.maxHeight = 'none';
+                console.log('Sizing by height (image is taller)');
+            }
+        }
+        
+        // Resize on image load
+        const streamImage = document.getElementById('streamImage');
+        streamImage.addEventListener('load', () => {
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+                reconnectTimeout = null;
+            }
+            resizeImage();
+        });
+        streamImage.addEventListener('error', () => {
+            console.warn('Stream connection failed, scheduling reconnect...');
+            scheduleStreamReconnect();
+        });
+        
+        // Debounced resize and stream reload
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            resizeImage();
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                updateStreamSource(true);
+            }, 300);
+        });
+        
+        // Initial setup when page loads
+        window.addEventListener('DOMContentLoaded', () => {
+            applyFitModeClass();
+            updateStreamSource();
+            resizeImage();
+        });
+        
+        // Fallback resize after a short delay
+        setTimeout(resizeImage, 500);
+
+        // Periodically poll the image natural dimensions since MJPEG doesn't fire load events for subsequent frames.
+        let lastNaturalWidth = 0;
+        let lastNaturalHeight = 0;
+        
+        function pollImageDimensions() {
+            const img = document.getElementById('streamImage');
+            if (img && (img.naturalWidth !== lastNaturalWidth || img.naturalHeight !== lastNaturalHeight)) {
+                lastNaturalWidth = img.naturalWidth;
+                lastNaturalHeight = img.naturalHeight;
+                console.log('Detected resolution change: ' + lastNaturalWidth + 'x' + lastNaturalHeight);
+                resizeImage();
+            }
+        }
+        setInterval(pollImageDimensions, 500);
+    </script>
+</body>
+</html>

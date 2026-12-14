@@ -1,0 +1,2908 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <title>Camera Controller - Crop Configuration</title>
+    <style>
+        :root {
+            --bcc-btn-height: 2.2em;
+            --bcc-toggle-height: 2.2em;
+        }
+
+        /* One Dark Pro Theme */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+            background-color: #282c34;
+            color: #ffffff;
+            line-height: 1.6;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+
+        .container {
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Main Crop Viewer Container */
+        .crop-viewer {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Canvas Container */
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 0.125em solid #3e4451;
+            border-radius: 0.5em;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* Zoom Content Wrapper */
+        .zoom-content-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform-origin: center center;
+            transition: transform 0.18s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            will-change: transform;
+        }
+
+        .canvas-container.panning {
+            cursor: grabbing !important;
+        }
+
+        .canvas-container.pannable {
+            cursor: grab;
+        }
+
+        /* Zoom Controls */
+        .zoom-controls {
+            position: absolute;
+            left: 0.625em;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5em;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        .zoom-reset-btn {
+            width: 2.25em;
+            height: 2.25em;
+            border-radius: 50%;
+            border: 1px solid rgba(97, 175, 239, 0.4);
+            background: rgba(44, 49, 58, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #abb2bf;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            transition: all 0.25s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            touch-action: manipulation;
+        }
+
+        .zoom-reset-btn:hover {
+            background: rgba(97, 175, 239, 0.25);
+            border-color: #61afef;
+            color: #61afef;
+            transform: scale(1.08);
+            box-shadow: 0 3px 12px rgba(97, 175, 239, 0.25);
+        }
+
+        .zoom-reset-btn:active {
+            transform: scale(0.95);
+        }
+
+        .zoom-reset-btn svg {
+            width: 1.1em;
+            height: 1.1em;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .zoom-slider-track {
+            position: relative;
+            width: 2.25em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(44, 49, 58, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(97, 175, 239, 0.25);
+            border-radius: 1.125em;
+            padding: 0.75em 0;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .zoom-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 8em;
+            height: 0.25em;
+            background: transparent;
+            outline: none;
+            transform: rotate(-90deg);
+            transform-origin: center center;
+            margin: 3.5em 0;
+            touch-action: none;
+            cursor: pointer;
+        }
+
+        .zoom-slider::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 0.25em;
+            background: linear-gradient(90deg, #61afef 0%, #3e4451 100%);
+            border-radius: 0.125em;
+        }
+
+        .zoom-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 1.25em;
+            height: 1.25em;
+            border-radius: 50%;
+            background: #61afef;
+            border: 2px solid #282c34;
+            cursor: pointer;
+            margin-top: -0.5em;
+            box-shadow: 0 1px 6px rgba(97, 175, 239, 0.4);
+            transition: box-shadow 0.2s ease, transform 0.15s ease;
+        }
+
+        .zoom-slider::-webkit-slider-thumb:hover {
+            box-shadow: 0 2px 10px rgba(97, 175, 239, 0.6);
+            transform: scale(1.15);
+        }
+
+        .zoom-slider::-webkit-slider-thumb:active {
+            transform: scale(1.25);
+            box-shadow: 0 2px 14px rgba(97, 175, 239, 0.7);
+        }
+
+        .zoom-slider::-moz-range-track {
+            width: 100%;
+            height: 0.25em;
+            background: linear-gradient(90deg, #61afef 0%, #3e4451 100%);
+            border-radius: 0.125em;
+            border: none;
+        }
+
+        .zoom-slider::-moz-range-thumb {
+            width: 1.25em;
+            height: 1.25em;
+            border-radius: 50%;
+            background: #61afef;
+            border: 2px solid #282c34;
+            cursor: pointer;
+            box-shadow: 0 1px 6px rgba(97, 175, 239, 0.4);
+        }
+
+        .zoom-slider::-moz-range-thumb:hover {
+            box-shadow: 0 2px 10px rgba(97, 175, 239, 0.6);
+        }
+
+        .zoom-level-label {
+            font-size: 0.584em;
+            color: #61afef;
+            font-weight: bold;
+            white-space: nowrap;
+            text-align: center;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .zoom-center-btn {
+            width: 2.25em;
+            height: 2.25em;
+            border-radius: 50%;
+            border: 1px solid rgba(97, 175, 239, 0.4);
+            background: rgba(44, 49, 58, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #abb2bf;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            transition: all 0.25s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            touch-action: manipulation;
+        }
+
+        .zoom-center-btn:hover {
+            background: rgba(97, 175, 239, 0.25);
+            border-color: #61afef;
+            color: #61afef;
+            transform: scale(1.08);
+            box-shadow: 0 3px 12px rgba(97, 175, 239, 0.25);
+        }
+
+        .zoom-center-btn:active {
+            transform: scale(0.95);
+        }
+
+        .zoom-center-btn svg {
+            width: 1.1em;
+            height: 1.1em;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        #screenshotCanvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+
+        /* Crop Overlay */
+        .crop-overlay {
+            position: absolute;
+            border: 0.1875em solid #e5c07b;
+            cursor: move;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+
+        /* Resize Handles */
+        .resize-handle {
+            position: absolute;
+            width: 0.75em;
+            height: 0.75em;
+            background-color: #e5c07b;
+            border: 0.125em solid #282c34;
+            border-radius: 0.125em;
+            z-index: 10;
+            transition: all 0.2s ease;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+
+        .resize-handle:hover {
+            background-color: #f0d28a;
+            transform: scale(1.1);
+        }
+
+        .resize-handle.nw {
+            top: -0.375em;
+            left: -0.375em;
+            cursor: nw-resize;
+        }
+
+        .resize-handle.ne {
+            top: -0.375em;
+            right: -0.375em;
+            cursor: ne-resize;
+        }
+
+        .resize-handle.sw {
+            bottom: -0.375em;
+            left: -0.375em;
+            cursor: sw-resize;
+        }
+
+        .resize-handle.se {
+            bottom: -0.375em;
+            right: -0.375em;
+            cursor: se-resize;
+        }
+
+        .resize-handle.n {
+            top: -0.375em;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: n-resize;
+        }
+
+        .resize-handle.s {
+            bottom: -0.375em;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: s-resize;
+        }
+
+        .resize-handle.w {
+            top: 50%;
+            left: -0.375em;
+            transform: translateY(-50%);
+            cursor: w-resize;
+        }
+
+        .resize-handle.e {
+            top: 50%;
+            right: -0.375em;
+            transform: translateY(-50%);
+            cursor: e-resize;
+        }
+
+        .resize-magnifier {
+            position: absolute;
+            width: 11.25em;
+            height: 11.25em;
+            border-radius: 50%;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 9;
+            opacity: 0;
+            visibility: hidden;
+            transform: scale(0.94);
+            transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+            background: rgba(0, 0, 0, 0.85);
+            border: 0.125em solid rgba(229, 192, 123, 0.95);
+            box-shadow: 0 0.5em 1.25em rgba(0, 0, 0, 0.55), 0 0 0 0.125em rgba(40, 44, 52, 0.8);
+        }
+
+        .resize-magnifier.visible {
+            opacity: 1;
+            visibility: visible;
+            transform: scale(1);
+        }
+
+        #resizeMagnifierCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Overlay Controls */
+        .overlay-controls {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* Top Bar */
+        .top-bar {
+            position: absolute;
+            top: 0.625em;
+            left: 0.625em;
+            right: 0.625em;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 1.25em;
+            pointer-events: none;
+        }
+
+        .top-bar>* {
+            pointer-events: auto;
+        }
+
+        /* Toggle Button Container */
+        .toggle-btn-container {
+            position: absolute;
+            top: 50%;
+            right: 0.625em;
+            transform: translateY(-50%);
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        /* Crop Values Display */
+        .crop-values {
+            display: flex;
+            gap: 0.9375em;
+            background-color: rgba(44, 49, 58, 0.5);
+            padding: 0.3em 0.45em;
+            border-radius: 100px;
+            backdrop-filter: blur(5px);
+            border: 1px solid #3e4451;
+            height: 3.25em;
+            align-items: center;
+        }
+
+        .crop-value {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 0.375em;
+            min-width: 3.125em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            padding: 0.25em 0.5em;
+            border-radius: 100px;
+        }
+
+        .crop-value:hover {
+            background-color: rgba(97, 175, 239, 0.1);
+            transform: translateY(-1px);
+        }
+
+        .crop-value-label {
+            font-size: 0.625em;
+            color: #abb2bf;
+        }
+
+        .crop-value-number {
+            font-size: 0.75em;
+            font-weight: bold;
+            color: #61afef;
+        }
+
+        /* Toggle Button */
+        .toggle-btn {
+            background-color: rgba(44, 49, 58, 0.95);
+            border: none;
+            color: #abb2bf;
+            padding: 0.5em 1.2em;
+            border-radius: 100px;
+            cursor: pointer;
+            font-size: 0.75em;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5em;
+            white-space: nowrap;
+        }
+
+        .toggle-btn:hover {
+            background-color: rgba(97, 175, 239, 0.2);
+            border: none;
+            color: #61afef;
+            transform: translateY(-1px);
+        }
+
+        .toggle-btn svg {
+            width: 0.875em;
+            height: 0.875em;
+            fill: currentColor;
+        }
+
+        /* Bottom Bar */
+        .bottom-bar {
+            position: absolute;
+            bottom: 0.625em;
+            left: 0.625em;
+            right: 0.625em;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .bottom-bar>* {
+            pointer-events: auto;
+        }
+
+        /* Presets */
+        .presets {
+            display: flex;
+            gap: 0.5em;
+            align-items: center;
+            background-color: rgba(44, 49, 58, 0.5);
+            padding: 0.3em 0.45em;
+            border-radius: 100px;
+            backdrop-filter: blur(5px);
+            border: 1px solid #3e4451;
+            height: 3.25em;
+        }
+
+        .preset-btn {
+            padding: 0.375em 1em;
+            border: none;
+            border-radius: 100px;
+            background-color: rgba(255, 255, 255, 0.05);
+            color: #abb2bf;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+            font-size: 0.75em;
+            height: var(--bcc-btn-height);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .preset-btn:hover {
+            border-color: #61afef;
+            color: #61afef;
+        }
+
+        .preset-btn.active {
+            border: none;
+            background-color: rgba(97, 175, 239, 0.25);
+            color: #61afef;
+            font-weight: bold;
+        }
+
+        /* Action Buttons */
+        .action-buttons {
+            display: flex;
+            gap: 0.5em;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .action-buttons>* {
+            pointer-events: auto;
+        }
+
+        .action-btn {
+            padding: 0.2em 1em;
+            border: none;
+            border-radius: 100px;
+            font-size: 0.85em;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            font-family: inherit;
+            backdrop-filter: blur(10px);
+            height: var(--bcc-btn-height);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5em;
+            justify-content: center;
+            white-space: nowrap;
+        }
+
+        .action-btn.primary {
+            background-color: #61afef;
+            color: #ffffff;
+        }
+
+        .action-btn.primary:hover {
+            background-color: #7cc0f0;
+        }
+
+        .action-btn.primary.success {
+            background-color: #98c379;
+        }
+
+        .action-btn.primary.success:hover {
+            background-color: #a3d17b;
+        }
+
+        .action-btn.primary.initial {
+            background-color: #e67e00;
+        }
+
+        .action-btn.primary.initial:hover {
+            background-color: #f39c12;
+        }
+
+        .action-btn.secondary {
+            background-color: #61afef;
+            color: #ffffff;
+        }
+
+        .action-btn.secondary:hover {
+            background-color: #7cc0f0;
+        }
+
+        .action-btn.tertiary {
+            background-color: #61afef;
+            color: #ffffff;
+        }
+
+        .action-btn.tertiary:hover {
+            background-color: #7cc0f0;
+        }
+
+        .action-btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .action-btn svg {
+            width: 1.2em;
+            height: 1.2em;
+            fill: currentColor;
+            flex-shrink: 0;
+            display: block;
+        }
+
+        .action-btn.tertiary.streaming {
+            background-color: #e06c75;
+        }
+
+        .action-btn.tertiary.streaming:hover {
+            background-color: #e67e87;
+        }
+
+        .action-btn.tertiary.streaming.stopped {
+            background-color: #98c379;
+        }
+
+        .action-btn.tertiary.streaming.stopped:hover {
+            background-color: #a3d17b;
+        }
+
+        .canvas-container.changed {
+            border-color: #e67e00;
+            box-shadow: 0 0 0 0.125em rgba(230, 126, 0, 0.3);
+        }
+
+        /* Crop Area Info */
+        .crop-area-info {
+            position: absolute;
+            top: 0.3125em;
+            right: 0.3125em;
+            background-color: rgba(44, 49, 58, 0.95);
+            color: #abb2bf;
+            padding: 0.25em 0.5em;
+            border-radius: 0.25em;
+            font-size: 0.584em;
+            font-weight: bold;
+            backdrop-filter: blur(15px);
+            border: 0.0625em solid #3e4451;
+            z-index: 15;
+            pointer-events: none;
+            white-space: nowrap;
+            width: fit-content;
+        }
+
+        .crop-area-warning {
+            position: absolute;
+            top: 0.3125em;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(224, 108, 117, 0.2);
+            color: #ffffff;
+            padding: 0.25em 0.5em;
+            border-radius: 0.25em;
+            font-size: 0.584em;
+            text-align: center;
+            backdrop-filter: blur(15px);
+            border: 0.0625em solid #e06c75;
+            z-index: 15;
+            max-width: 90%;
+            display: none;
+            white-space: nowrap;
+            width: fit-content;
+        }
+
+        .crop-area-warning.show {
+            display: block;
+        }
+
+        /* Streaming Link Button */
+        .streaming-link-btn {
+            position: absolute;
+            top: 3.125em;
+            right: 0.625em;
+            background-color: rgba(97, 175, 239, 0.3);
+            color: #61afef;
+            padding: 0.5em 0.75em;
+            border-radius: 0.375em;
+            font-size: 0.584em;
+            font-weight: bold;
+            text-decoration: none;
+            backdrop-filter: blur(15px);
+            border: 0.0625em solid #61afef;
+            z-index: 15;
+            display: none;
+            transition: all 0.3s ease;
+        }
+
+        .streaming-link-btn:hover {
+            background-color: rgba(97, 175, 239, 0.5);
+            transform: translateY(-1px);
+        }
+
+        .streaming-link-btn.show {
+            display: block;
+        }
+
+        .action-btn:disabled {
+            background-color: #56525a;
+            color: #888;
+            cursor: not-allowed;
+        }
+
+        /* Status Messages */
+        .status {
+            position: absolute;
+            top: 1.25em;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 0.75em 1em;
+            border-radius: 100px;
+            display: none;
+            z-index: 20;
+            pointer-events: auto;
+            backdrop-filter: blur(10px);
+            font-size: 0.8em;
+            width: 80%;
+            max-width: 75em;
+            min-width: 25em;
+            box-shadow: 0 0.25em 1.25em rgba(0, 0, 0, 0.3);
+            border: 0.0625em solid rgba(255, 255, 255, 0.1);
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75em;
+        }
+
+        .status.success {
+            background-color: rgba(152, 195, 121, 0.95);
+            border-color: #98c379;
+            color: #2c313a;
+        }
+
+        .status.error {
+            background-color: rgba(224, 108, 117, 0.95);
+            border-color: #e06c75;
+            color: #ffffff;
+        }
+
+        .status-content {
+            flex: 1;
+            line-height: 1.4;
+        }
+
+        .status-close {
+            background: none;
+            border: none;
+            color: inherit;
+            cursor: pointer;
+            padding: 0.25em;
+            border-radius: 0.25em;
+            font-size: 1em;
+            line-height: 1;
+            opacity: 0.7;
+            transition: opacity 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        .status-close:hover {
+            opacity: 1;
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: none;
+            align-items: flex-start;
+            justify-content: center;
+            z-index: 1000;
+            padding-top: 0.625em;
+        }
+
+        .modal {
+            background-color: #2c313a;
+            border-radius: 0.75em;
+            padding: 1.1875em;
+            box-shadow: 0 0.5em 2em rgba(0, 0, 0, 0.5);
+            border: 0.0625em solid #3e4451;
+            min-width: 18.75em;
+            max-width: 90vw;
+            margin-top: 0.625em;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.9375em;
+            gap: 0.75em;
+        }
+
+        .modal-title {
+            color: #61afef;
+            font-size: 0.875em;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .modal-close {
+            background: #4a5568;
+            width: 2em;
+            height: 2em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            color: #abb2bf;
+            cursor: pointer;
+            font-size: 1em;
+            padding: 0.25em;
+            border-radius: 1em;
+            transition: all 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        .modal-close:hover {
+            background-color: rgba(224, 108, 117, 0.2);
+            color: #e06c75;
+        }
+
+        .modal-input {
+            flex: 1;
+            padding: 0.5em 1em;
+            border: 0.125em solid #3e4451;
+            border-radius: 2em;
+            background-color: #282c34;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.8125em;
+            transition: border-color 0.3s ease;
+        }
+
+        .modal-input:focus {
+            outline: none;
+            border-color: #61afef;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 0.625em;
+            justify-content: flex-end;
+            margin-top: 0.9375em;
+        }
+
+        .modal-btn {
+            padding: 0.5em 1.2em;
+            border: none;
+            border-radius: 2em;
+            font-size: 0.6875em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .modal-btn.primary {
+            background-color: #61afef;
+            color: #FFFFFF;
+        }
+
+        .modal-btn.primary:hover {
+            background-color: #7cc0f0;
+        }
+
+        .modal-btn.secondary {
+            background-color: #3e4451;
+            color: #abb2bf;
+        }
+
+        .modal-btn.secondary:hover {
+            background-color: #4a5568;
+        }
+
+        /* Toggle Switch */
+        .toggle-switch-container {
+            display: flex;
+            align-items: center;
+            gap: 0.5em;
+            background-color: rgba(44, 49, 58, 0.3);
+            padding: 0.5em 0.75em;
+            border-radius: 100px;
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(97, 175, 239, 0.2);
+            height: var(--bcc-toggle-height);
+            justify-content: center;
+        }
+
+        .toggle-switch-label {
+            font-size: 0.6875em;
+            color: #abb2bf;
+            white-space: nowrap;
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 2.5em;
+            height: 1em;
+            background-color: #3e4451;
+            border-radius: 100px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .toggle-switch.active {
+            background-color: #61afef;
+        }
+
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            top: 0.0625em;
+            left: 0.0625em;
+            width: 0.875em;
+            height: 0.875em;
+            background-color: #ffffff;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+        }
+
+        .toggle-switch.active::after {
+            transform: translateX(1.5em);
+        }
+
+        /* Responsive Design */
+        @media (max-width: 860px) {
+            .top-bar {
+                gap: 0.5em;
+            }
+
+            .crop-values {
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+
+            .presets {
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+
+            .bottom-bar {
+                flex-direction: column;
+                gap: 0.75em;
+                align-items: stretch;
+            }
+
+            .action-buttons {
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: 0.5em;
+            }
+
+            .action-btn {
+                padding: 0.5em 0.875em;
+                font-size: 0.6875em;
+                height: var(--bcc-btn-height);
+            }
+
+            .preset-btn {
+                height: var(--bcc-btn-height);
+            }
+
+            .toggle-switch-container {
+                justify-content: center;
+                align-self: center;
+                height: var(--bcc-toggle-height);
+            }
+        }
+
+        @media (max-width: 680px) {
+            .top-bar {
+                flex-direction: column;
+                gap: 0.625em;
+            }
+
+            .crop-value {
+                min-width: 5em;
+                justify-content: center;
+            }
+
+            .preset-btn {
+                min-width: 3.75em;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .crop-viewer {
+                padding: 0;
+            }
+
+            .status {
+                width: 95%;
+                min-width: 18.75em;
+                font-size: 0.75em;
+                padding: 0.625em 0.75em;
+            }
+
+            .crop-values {
+                gap: 0.625em;
+                padding: 0.375em 0.625em;
+            }
+
+            .crop-value {
+                min-width: 2.5em;
+            }
+
+            .crop-value-label {
+                font-size: 0.5625em;
+            }
+
+            .crop-value-number {
+                font-size: 0.75em;
+            }
+
+            .presets {
+                gap: 0.375em;
+            }
+
+            .preset-btn {
+                padding: 0.3125em 0.625em;
+                font-size: 0.6875em;
+                height: var(--bcc-btn-height);
+            }
+
+            .action-buttons {
+                gap: 0.375em;
+            }
+
+            .action-btn {
+                padding: 0.375em 0.75em;
+                font-size: 0.6875em;
+                height: var(--bcc-btn-height);
+            }
+
+            .toggle-switch-container {
+                height: var(--bcc-toggle-height);
+            }
+
+            .resize-handle {
+                width: 1.125em;
+                height: 1.125em;
+            }
+
+            .resize-handle.nw {
+                top: -0.5625em;
+                left: -0.5625em;
+            }
+
+            .resize-handle.ne {
+                top: -0.5625em;
+                right: -0.5625em;
+            }
+
+            .resize-handle.sw {
+                bottom: -0.5625em;
+                left: -0.5625em;
+            }
+
+            .resize-handle.se {
+                bottom: -0.5625em;
+                right: -0.5625em;
+            }
+
+            .resize-handle.n {
+                top: -0.5625em;
+            }
+
+            .resize-handle.s {
+                bottom: -0.5625em;
+            }
+
+            .resize-handle.w {
+                left: -0.5625em;
+            }
+
+            .resize-handle.e {
+                right: -0.5625em;
+            }
+
+            .resize-magnifier {
+                width: 8.25em;
+                height: 8.25em;
+            }
+
+            .top-bar {
+                font-size: 1em !important;
+                flex-direction: row;
+            }
+        }
+
+        @media (max-width: 550px) {
+            .crop-values {
+                flex-direction: column;
+                gap: 0.3125em;
+                margin-right: 0;
+            }
+
+            .crop-value {
+                flex-direction: row;
+                justify-content: space-between;
+                min-width: auto;
+            }
+
+            .presets {
+                flex-direction: column;
+                gap: 0.25em;
+                align-items: center;
+            }
+
+            .preset-btn {
+                padding: 0.25em 0.5em;
+                font-size: 0.6em;
+                height: var(--bcc-btn-height);
+            }
+
+            .action-buttons {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 0.375em;
+            }
+
+            .action-btn {
+                padding: 0.375em 0.625em;
+                font-size: 0.6875em;
+                width: 100%;
+                justify-content: center;
+                height: var(--bcc-btn-height);
+            }
+
+            .toggle-switch-container {
+                width: 100%;
+                justify-content: center;
+                height: var(--bcc-toggle-height);
+            }
+
+            .top-bar {
+                flex-direction: column;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .crop-values {
+                flex-direction: column;
+                gap: 0.3125em;
+            }
+
+            .crop-value {
+                flex-direction: row;
+                justify-content: space-between;
+                min-width: auto;
+            }
+
+            .bottom-bar {
+                flex-direction: column;
+                gap: 0.625em;
+                align-items: stretch;
+            }
+
+            .presets {
+                justify-content: center;
+            }
+
+            .action-buttons {
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Main Crop Viewer with Overlay Controls -->
+        <div class="crop-viewer">
+            <div class="canvas-container" id="canvasContainer">
+                <div class="zoom-content-wrapper" id="zoomContentWrapper">
+                    <canvas id="screenshotCanvas"></canvas>
+                    <div class="crop-overlay" id="cropOverlay">
+                        <div class="resize-handle nw"></div>
+                        <div class="resize-handle n"></div>
+                        <div class="resize-handle ne"></div>
+                        <div class="resize-handle w"></div>
+                        <div class="resize-handle e"></div>
+                        <div class="resize-handle sw"></div>
+                        <div class="resize-handle s"></div>
+                        <div class="resize-handle se"></div>
+                        <div class="resize-magnifier" id="resizeMagnifier" aria-hidden="true">
+                            <canvas id="resizeMagnifierCanvas"></canvas>
+                        </div>
+                    </div>
+                    <div class="crop-area-warning" id="cropAreaWarning">
+                        Crop region > 60% may increase latency and lower FPS. Try smaller regions for better
+                        performance.
+                    </div>
+                    <a href="#" class="streaming-link-btn" id="streamingLinkBtn" target="_blank" style="display: none;">
+                        Open Stream
+                    </a>
+                    <div class="crop-area-info" id="cropAreaInfo">0%</div>
+                </div>
+
+                <!-- Zoom Controls -->
+                <div class="zoom-controls" id="zoomControls">
+                    <button class="zoom-reset-btn" id="zoomResetBtn" onclick="resetZoom()" title="Reset Zoom">
+                        <svg viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="7" />
+                            <line x1="16.5" y1="16.5" x2="21" y2="21" />
+                            <path d="M8 11h6" stroke-width="2" />
+                            <path d="M11 8v6" stroke-width="2" />
+                            <path d="M8.5 8.5 L11 11 L8.5 13.5" stroke-width="1.5" fill="none" />
+                            <path d="M13.5 8.5 L11 11 L13.5 13.5" stroke-width="1.5" fill="none" />
+                        </svg>
+                    </button>
+                    <div class="zoom-slider-track">
+                        <input type="range" class="zoom-slider" id="zoomSlider" min="1" max="4" step="0.1" value="1"
+                            orient="vertical">
+                    </div>
+                    <span class="zoom-level-label" id="zoomLevelLabel">100%</span>
+                    <button class="zoom-center-btn" id="zoomCenterBtn" onclick="centerViewOnCropAnimated()"
+                        title="Center on Crop">
+                        <svg viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M12 2v4" />
+                            <path d="M12 18v4" />
+                            <path d="M2 12h4" />
+                            <path d="M18 12h4" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Overlay Controls -->
+            <div class="overlay-controls">
+                <!-- Top Bar -->
+                <div class="top-bar">
+                    <div class="crop-values" id="cropValues">
+                        <div class="crop-value" onclick="openModal('x')">
+                            <div class="crop-value-label">X</div>
+                            <div class="crop-value-number" id="cropXDisplay">0</div>
+                        </div>
+                        <div class="crop-value" onclick="openModal('y')">
+                            <div class="crop-value-label">Y</div>
+                            <div class="crop-value-number" id="cropYDisplay">0</div>
+                        </div>
+                        <div class="crop-value" onclick="openModal('width')">
+                            <div class="crop-value-label">W</div>
+                            <div class="crop-value-number" id="cropWidthDisplay">800</div>
+                        </div>
+                        <div class="crop-value" onclick="openModal('height')">
+                            <div class="crop-value-label">H</div>
+                            <div class="crop-value-number" id="cropHeightDisplay">600</div>
+                        </div>
+                    </div>
+                    <div class="presets">
+                        <button class="preset-btn" onclick="applyPreset(40)">40%</button>
+                        <button class="preset-btn active" onclick="applyPreset(60)">60%</button>
+                        <button class="preset-btn" onclick="applyPreset(80)">80%</button>
+                    </div>
+                </div>
+
+                <!-- Toggle Button Container -->
+                <div class="toggle-btn-container">
+                    <button class="toggle-btn" id="toggleValues" onclick="toggleValues()">
+                        <svg viewBox="0 0 24 24">
+                            <path
+                                d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" />
+                        </svg>
+                        Hide
+                    </button>
+                </div>
+
+                <!-- Bottom Bar -->
+                <div class="bottom-bar">
+                    <div class="action-buttons">
+                        <button class="action-btn primary initial" id="applyBtn" onclick="confirmCrop()">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+                            </svg>
+                            Apply Crop
+                        </button>
+                        <button class="action-btn secondary" onclick="updateScreenshot()">
+                            <svg viewBox="0 0 24 24">
+                                <path
+                                    d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 12H3V4h18v10z" />
+                            </svg>
+                            Update Screenshot
+                        </button>
+                        <button class="action-btn tertiary stopped" id="streamToggle" onclick="toggleStreaming()"
+                            style="display: none;">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M8 5v14l11-7z" />
+                            </svg>
+                            Start Streaming
+                        </button>
+                        <div class="toggle-switch-container">
+                            <span class="toggle-switch-label">Auto Update</span>
+                            <div class="toggle-switch" id="autoUpdateToggle" onclick="toggleAutoUpdate()"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status Message -->
+            <div class="status" id="statusMessage">
+                <div class="status-content" id="statusContent"></div>
+                <button class="status-close" onclick="closeStatusMessage()">&times;</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for editing crop values -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="modalTitle">Edit Value</div>
+                <input type="number" class="modal-input" id="modalInput" min="0" step="1">
+            </div>
+            <div class="modal-buttons">
+                <button class="modal-btn secondary" onclick="closeModal()">Cancel</button>
+                <button class="modal-btn primary" onclick="saveModalValue()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // DEVELOPMENT MODE CONFIGURATION
+        // ==========================================
+        // Set these variables to enable DEV mode with Live Server
+        // When both are filled, fetches data from real Blender server
+        // When empty, uses relative URLs (normal operation)
+
+        const DEV_MODE_IP = "";
+        const DEV_MODE_PORT = "8081";
+
+        // Auto-detect dev mode
+        const IS_DEV_MODE = DEV_MODE_IP && DEV_MODE_PORT && window.location.hostname === "127.0.0.1";
+        const SERVER_BASE = IS_DEV_MODE ? `http://${DEV_MODE_IP}:${DEV_MODE_PORT}` : "";
+
+        // Log dev mode status
+        if (IS_DEV_MODE) {
+            console.log(`DEV MODE: Fetching data from ${SERVER_BASE}`);
+        } else {
+            console.log("NORMAL MODE: Using relative URLs");
+        }
+        // ==========================================
+
+        // Global variables
+        let canvas = document.getElementById('screenshotCanvas');
+        let ctx = canvas.getContext('2d');
+        let cropOverlay = document.getElementById('cropOverlay');
+        let resizeMagnifier = document.getElementById('resizeMagnifier');
+        let resizeMagnifierCanvas = document.getElementById('resizeMagnifierCanvas');
+        let resizeMagnifierCtx = resizeMagnifierCanvas ? resizeMagnifierCanvas.getContext('2d') : null;
+        let magnifierVisible = false;
+        let magnifierRafPending = false;
+        let magnifierLast = null;
+        let isDragging = false;
+        let isResizing = false;
+        let resizeHandle = '';
+        let dragStart = { x: 0, y: 0 };
+        let canvasRect = null;
+
+        // Zoom state
+        let currentZoomLevel = 1;
+        let zoomContentWrapper = null;
+        let zoomSlider = null;
+        let zoomLevelLabel = null;
+
+        // Pan state
+        let isPanning = false;
+        let panOffsetX = 0;
+        let panOffsetY = 0;
+        let panStart = { x: 0, y: 0 };
+        let panStartOffset = { x: 0, y: 0 };
+        let imageData = null;
+        let valuesVisible = true;
+        let currentModalField = null;
+        let autoUpdateEnabled = false;
+        let autoUpdateTimer = null;
+
+        // Crop change tracking
+        let savedCropData = { x: 0, y: 0, width: 800, height: 600 };
+        let currentCropData = { x: 0, y: 0, width: 800, height: 600 };
+        let cropHasChanged = false;
+
+        // Mobile detection
+        let isMobileDevice = false;
+        let isWebView = false;
+        let streamingUrl = null;
+
+        // Mobile detection function
+        function detectMobileDevice() {
+            // Check for mobile device
+            const userAgent = navigator.userAgent.toLowerCase();
+            const mobileKeywords = ['android', 'iphone', 'ipad', 'ipod', 'blackberry', 'windows phone', 'mobile'];
+            isMobileDevice = mobileKeywords.some(keyword => userAgent.includes(keyword));
+
+            // Check for WebView (Android WebView, iOS WKWebView, etc.)
+            const webViewKeywords = ['wv', 'webview', 'mobile safari', 'chrome/'];
+            isWebView = webViewKeywords.some(keyword => userAgent.includes(keyword));
+
+            // Additional checks for WebView
+            if (window.ReactNativeWebView || window.webkit && window.webkit.messageHandlers) {
+                isWebView = true;
+            }
+
+            console.log('Mobile detection:', {
+                isMobile: isMobileDevice,
+                isWebView: isWebView,
+                userAgent: navigator.userAgent
+            });
+
+            return { isMobile: isMobileDevice, isWebView: isWebView };
+        }
+
+        // Load screenshot and initialize
+        function init() {
+            // Detect mobile device first
+            detectMobileDevice();
+
+            // Initialize saved crop data with default values first
+            savedCropData = { x: 0, y: 0, width: 800, height: 600 };
+            currentCropData = { ...savedCropData };
+
+            // Load crop data from server (both dev and production modes)
+            loadCropDataFromServer();
+
+            loadScreenshot();
+            updateCropOverlay();
+            setupEventListeners();
+            setupZoomControls();
+
+            // Initialize screenshot timestamp
+            fetch(SERVER_BASE + '/screenshot-info')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.last_modified) {
+                        lastScreenshotModified = data.last_modified;
+                    }
+                })
+                .catch(error => {
+                    // Silently ignore errors
+                });
+        }
+
+        // Load crop data from server (both dev and production modes)
+        function loadCropDataFromServer() {
+            fetch(SERVER_BASE + '/crop-data')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success && data.crop_data) {
+                        console.log('Loaded crop data from server:', data.crop_data);
+
+                        // Set saved crop data to server values (this represents the "applied" state)
+                        savedCropData = {
+                            x: data.crop_data.x || 0,
+                            y: data.crop_data.y || 0,
+                            width: data.crop_data.width || 800,
+                            height: data.crop_data.height || 600
+                        };
+                        currentCropData = { ...savedCropData };
+
+                        // Update display values with server data
+                        updateDisplayValues(data.crop_data.x || 0, data.crop_data.y || 0, data.crop_data.width || 800, data.crop_data.height || 600);
+
+                        // Update overlay after setting values
+                        setTimeout(() => {
+                            updateCropOverlay();
+                        }, 100);
+
+                        // If crop data was loaded from server, remove initial state (crop was already applied)
+                        const applyBtn = document.getElementById('applyBtn');
+                        applyBtn.classList.remove('initial');
+                    } else {
+                        // No crop data found, set initial state (orange)
+                        const applyBtn = document.getElementById('applyBtn');
+                        applyBtn.classList.add('initial');
+                    }
+                })
+                .catch(error => {
+                    console.log('Could not load crop data from server:', error);
+                    // Fall back to default values - set initial state (orange)
+                    const applyBtn = document.getElementById('applyBtn');
+                    applyBtn.classList.add('initial');
+                });
+        }
+
+        let lastScreenshotModified = 0;
+
+        function loadScreenshot() {
+            let img = new Image();
+            img.onload = function () {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0);
+                canvasRect = canvas.getBoundingClientRect();
+                imageData = { width: img.width, height: img.height };
+                updateCropOverlay();
+                updateCropAreaInfo(); // Update crop area info after image loads
+            };
+            img.src = SERVER_BASE + '/screenshot?' + new Date().getTime(); // Cache busting
+        }
+
+        function checkScreenshotUpdate() {
+            fetch(SERVER_BASE + '/screenshot-info')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.last_modified && data.last_modified > lastScreenshotModified) {
+                        lastScreenshotModified = data.last_modified;
+                        loadScreenshot();
+                    }
+                })
+                .catch(error => {
+                    // Silently ignore errors to avoid console spam
+                });
+        }
+
+        function setupEventListeners() {
+            // Check if pointer events are supported
+            if (window.PointerEvent) {
+                // Add Pointer Event Listeners
+                cropOverlay.addEventListener('pointerdown', handleGestureStart, true);
+
+                // Resize handle events
+                document.querySelectorAll('.resize-handle').forEach(handle => {
+                    handle.addEventListener('pointerdown', handleResizeStart, true);
+                });
+
+                console.log('Pointer events supported - using PointerEvent API');
+            } else {
+                // Add Touch Event Listeners
+                cropOverlay.addEventListener('touchstart', handleGestureStart, true);
+                cropOverlay.addEventListener('touchmove', handleGestureMove, true);
+                cropOverlay.addEventListener('touchend', handleGestureEnd, true);
+                cropOverlay.addEventListener('touchcancel', handleGestureEnd, true);
+
+                // Add Mouse Event Listener (only start - move/end added dynamically)
+                cropOverlay.addEventListener('mousedown', handleGestureStart, true);
+
+                // Resize handle events
+                document.querySelectorAll('.resize-handle').forEach(handle => {
+                    handle.addEventListener('touchstart', handleResizeStart, true);
+                    handle.addEventListener('mousedown', handleResizeStart, true);
+                });
+
+                console.log('Using TouchEvent and MouseEvent fallback');
+            }
+
+            console.log('Event listeners set up for crop overlay and', document.querySelectorAll('.resize-handle').length, 'resize handles');
+        }
+
+        function updateDisplayValues(x, y, width, height) {
+            document.getElementById('cropXDisplay').textContent = Math.round(x);
+            document.getElementById('cropYDisplay').textContent = Math.round(y);
+            document.getElementById('cropWidthDisplay').textContent = Math.round(width);
+            document.getElementById('cropHeightDisplay').textContent = Math.round(height);
+
+            // Update current crop data
+            currentCropData = { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+
+            // Update crop area percentage and warning
+            updateCropAreaInfo();
+
+            // Check if crop has changed
+            checkCropChanges();
+        }
+
+        function updateCropAreaInfo() {
+            if (!imageData) return;
+
+            // Calculate percentage based on width and height (same logic as presets)
+            const widthPercentage = (currentCropData.width / imageData.width) * 100;
+            const heightPercentage = (currentCropData.height / imageData.height) * 100;
+            const percentage = Math.round(Math.max(widthPercentage, heightPercentage));
+
+            const cropAreaInfo = document.getElementById('cropAreaInfo');
+            const cropAreaWarning = document.getElementById('cropAreaWarning');
+
+            // Update percentage display
+            cropAreaInfo.textContent = `${percentage}%`;
+
+            // Show/hide warning based on percentage
+            if (percentage > 60) {
+                cropAreaWarning.classList.add('show');
+            } else {
+                cropAreaWarning.classList.remove('show');
+            }
+        }
+
+        function checkCropChanges() {
+            const hasChanged = currentCropData.x !== savedCropData.x ||
+                currentCropData.y !== savedCropData.y ||
+                currentCropData.width !== savedCropData.width ||
+                currentCropData.height !== savedCropData.height;
+
+            if (hasChanged !== cropHasChanged) {
+                cropHasChanged = hasChanged;
+                updateCropChangeUI();
+            }
+        }
+
+        function updateCropChangeUI() {
+            const applyBtn = document.getElementById('applyBtn');
+            const canvasContainer = document.getElementById('canvasContainer');
+
+            if (cropHasChanged) {
+                // Show orange when crop has changed
+                applyBtn.classList.remove('success', 'initial');
+                applyBtn.classList.add('initial');
+                canvasContainer.classList.add('changed');
+                applyBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>Update Crop`;
+            } else {
+                // Show blue when no changes (default state)
+                applyBtn.classList.remove('success', 'initial');
+                canvasContainer.classList.remove('changed');
+                applyBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>Apply Crop`;
+            }
+        }
+
+        function showStatusMessage(message, type = 'success') {
+            const statusEl = document.getElementById('statusMessage');
+            const statusContent = document.getElementById('statusContent');
+
+            statusContent.innerHTML = message;
+            statusEl.className = `status ${type}`;
+            statusEl.style.display = 'flex';
+        }
+
+        function closeStatusMessage() {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.style.display = 'none';
+        }
+
+        function showStreamingLink() {
+            const streamingBtn = document.getElementById('streamingLinkBtn');
+            if (streamingUrl) {
+                streamingBtn.href = streamingUrl;
+                streamingBtn.classList.add('show');
+            }
+        }
+
+        function hideStreamingLink() {
+            const streamingBtn = document.getElementById('streamingLinkBtn');
+            streamingBtn.classList.remove('show');
+            streamingUrl = null;
+        }
+
+        function getBaseDisplayMetrics() {
+            // Calculate display metrics based on the UNZOOMED wrapper size
+            // We use the canvas-container (viewport) since it doesn't scale
+            const container = document.getElementById('canvasContainer');
+            const containerRect = container.getBoundingClientRect();
+
+            const imageAspectRatio = imageData.width / imageData.height;
+            const containerAspectRatio = containerRect.width / containerRect.height;
+
+            let displayedWidth, displayedHeight, offsetX, offsetY;
+
+            if (imageAspectRatio > containerAspectRatio) {
+                displayedWidth = containerRect.width;
+                displayedHeight = containerRect.width / imageAspectRatio;
+                offsetX = 0;
+                offsetY = (containerRect.height - displayedHeight) / 2;
+            } else {
+                displayedHeight = containerRect.height;
+                displayedWidth = containerRect.height * imageAspectRatio;
+                offsetX = (containerRect.width - displayedWidth) / 2;
+                offsetY = 0;
+            }
+
+            return { displayedWidth, displayedHeight, offsetX, offsetY, containerRect };
+        }
+
+        function updateCropOverlay(x, y, width, height) {
+            if (!canvasRect || !imageData) return;
+
+            if (x === undefined) x = parseInt(document.getElementById('cropXDisplay').textContent) || 0;
+            if (y === undefined) y = parseInt(document.getElementById('cropYDisplay').textContent) || 0;
+            if (width === undefined) width = parseInt(document.getElementById('cropWidthDisplay').textContent) || 100;
+            if (height === undefined) height = parseInt(document.getElementById('cropHeightDisplay').textContent) || 100;
+
+            const { displayedWidth, displayedHeight, offsetX, offsetY } = getBaseDisplayMetrics();
+
+            // Calculate scale based on actual displayed dimensions
+            let scaleX = displayedWidth / imageData.width;
+            let scaleY = displayedHeight / imageData.height;
+
+            // Update overlay position and size with proper offsets
+            cropOverlay.style.left = (offsetX + x * scaleX) + 'px';
+            cropOverlay.style.top = (offsetY + y * scaleY) + 'px';
+            cropOverlay.style.width = (width * scaleX) + 'px';
+            cropOverlay.style.height = (height * scaleY) + 'px';
+
+            // Update crop area info position to follow the crop region
+            const cropAreaInfo = document.getElementById('cropAreaInfo');
+            if (cropAreaInfo) {
+                // Position inside the crop region at top-right corner
+                cropAreaInfo.style.left = (offsetX + x * scaleX + width * scaleX - cropAreaInfo.offsetWidth - 5) + 'px';
+                cropAreaInfo.style.top = (offsetY + y * scaleY + 5) + 'px';
+            }
+
+            // Update display values with integer values
+            updateDisplayValues(x, y, width, height);
+        }
+
+        // Get coordinates from any event type (touch, mouse, pointer)
+        function getGesturePointFromEvent(evt) {
+            let point = {};
+
+            if (evt.targetTouches) {
+                // Touch Events
+                point.x = evt.targetTouches[0].clientX;
+                point.y = evt.targetTouches[0].clientY;
+            } else {
+                // Mouse event or Pointer Event
+                point.x = evt.clientX;
+                point.y = evt.clientY;
+            }
+
+            return point;
+        }
+
+        function clamp(value, min, max) {
+            return Math.max(min, Math.min(value, max));
+        }
+
+        function setMagnifierVisible(visible) {
+            if (!resizeMagnifier || !resizeMagnifierCanvas || !resizeMagnifierCtx) return;
+            magnifierVisible = visible;
+            resizeMagnifier.classList.toggle('visible', visible);
+        }
+
+        function positionMagnifierForHandle(handle, overlayWidth, overlayHeight, magnifierSize) {
+            const padding = 10;
+            const offset = 24;
+
+            let x = padding;
+            let y = padding;
+
+            switch (handle) {
+                case 'nw':
+                    x = padding;
+                    y = padding;
+                    break;
+                case 'ne':
+                    x = overlayWidth - magnifierSize - padding;
+                    y = padding;
+                    break;
+                case 'sw':
+                    x = padding;
+                    y = overlayHeight - magnifierSize - padding;
+                    break;
+                case 'se':
+                    x = overlayWidth - magnifierSize - padding;
+                    y = overlayHeight - magnifierSize - padding;
+                    break;
+                case 'w':
+                    x = padding + offset;
+                    y = (overlayHeight - magnifierSize) / 2;
+                    break;
+                case 'e':
+                    x = overlayWidth - magnifierSize - padding - offset;
+                    y = (overlayHeight - magnifierSize) / 2;
+                    break;
+                case 'n':
+                    x = (overlayWidth - magnifierSize) / 2;
+                    y = padding + offset;
+                    break;
+                case 's':
+                    x = (overlayWidth - magnifierSize) / 2;
+                    y = overlayHeight - magnifierSize - padding - offset;
+                    break;
+                default:
+                    x = (overlayWidth - magnifierSize) / 2;
+                    y = (overlayHeight - magnifierSize) / 2;
+                    break;
+            }
+
+            x = clamp(x, padding, Math.max(padding, overlayWidth - magnifierSize - padding));
+            y = clamp(y, padding, Math.max(padding, overlayHeight - magnifierSize - padding));
+
+            return { x, y };
+        }
+
+        function scheduleMagnifierUpdate(point, containerRect, displayedWidth, displayedHeight, offsetX, offsetY) {
+            if (!magnifierVisible || !resizeMagnifier || !resizeMagnifierCanvas || !resizeMagnifierCtx) return;
+            if (!imageData || displayedWidth <= 0 || displayedHeight <= 0) return;
+
+            magnifierLast = { point, containerRect, displayedWidth, displayedHeight, offsetX, offsetY, handle: resizeHandle };
+            if (magnifierRafPending) return;
+
+            magnifierRafPending = true;
+            requestAnimationFrame(() => {
+                magnifierRafPending = false;
+                if (!magnifierVisible || !magnifierLast) return;
+
+                const { point, containerRect, displayedWidth, displayedHeight, offsetX, offsetY, handle } = magnifierLast;
+                const magnifierRect = resizeMagnifier.getBoundingClientRect();
+                const magnifierSize = Math.max(1, magnifierRect.width);
+                const dpr = window.devicePixelRatio || 1;
+                const outW = Math.max(1, Math.round(magnifierSize * dpr));
+                const outH = outW;
+
+                if (resizeMagnifierCanvas.width !== outW) resizeMagnifierCanvas.width = outW;
+                if (resizeMagnifierCanvas.height !== outH) resizeMagnifierCanvas.height = outH;
+
+                const overlayWidth = cropOverlay ? cropOverlay.clientWidth : 0;
+                const overlayHeight = cropOverlay ? cropOverlay.clientHeight : 0;
+                if (overlayWidth > 0 && overlayHeight > 0) {
+                    const pos = positionMagnifierForHandle(handle, overlayWidth, overlayHeight, magnifierSize);
+                    resizeMagnifier.style.left = pos.x + 'px';
+                    resizeMagnifier.style.top = pos.y + 'px';
+                }
+
+                const zoom = 2.3;
+                const sampleDisplay = magnifierSize / zoom;
+                const srcW = (sampleDisplay * canvas.width) / displayedWidth;
+                const srcH = (sampleDisplay * canvas.height) / displayedHeight;
+
+                const centerX = ((point.x - containerRect.left - offsetX) * canvas.width) / displayedWidth;
+                const centerY = ((point.y - containerRect.top - offsetY) * canvas.height) / displayedHeight;
+
+                const safeSrcW = clamp(srcW, 1, canvas.width);
+                const safeSrcH = clamp(srcH, 1, canvas.height);
+
+                const sx = clamp(centerX - safeSrcW / 2, 0, canvas.width - safeSrcW);
+                const sy = clamp(centerY - safeSrcH / 2, 0, canvas.height - safeSrcH);
+
+                resizeMagnifierCtx.clearRect(0, 0, outW, outH);
+                resizeMagnifierCtx.save();
+
+                // Draw circular clip path
+                resizeMagnifierCtx.beginPath();
+                resizeMagnifierCtx.arc(outW / 2, outH / 2, outW / 2, 0, Math.PI * 2);
+                resizeMagnifierCtx.clip();
+
+                resizeMagnifierCtx.imageSmoothingEnabled = false;
+                resizeMagnifierCtx.drawImage(canvas, sx, sy, safeSrcW, safeSrcH, 0, 0, outW, outH);
+
+                // Draw crop overlay inside magnifier
+                if (cropOverlay) {
+                    const cropRect = cropOverlay.getBoundingClientRect();
+
+                    // Transform crop rect to magnifier coordinates
+                    // Magnifier center (outW/2, outH/2) corresponds to point (screen coords)
+                    // Scale factor from screen pixels to magnifier pixels is 'zoom' * dpr? 
+                    // No, 'zoom' is the ratio of displayed content size.
+                    // The magnifier shows 'zoom' times more detail than screen.
+                    // If 1 screen pixel = 1 magnifier pixel (at 1x zoom), then at 2x zoom, 1 screen pixel = 2 magnifier pixels.
+                    // So we multiply screen delta by 'zoom' and 'dpr'.
+
+                    const screenScale = zoom * dpr;
+
+                    const magLeft = (outW / 2) + (cropRect.left - point.x) * screenScale;
+                    const magTop = (outH / 2) + (cropRect.top - point.y) * screenScale;
+                    const magWidth = cropRect.width * screenScale;
+                    const magHeight = cropRect.height * screenScale;
+
+                    // Draw dimming for outside area
+                    resizeMagnifierCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+                    resizeMagnifierCtx.beginPath();
+                    // Outer rect (canvas bounds)
+                    resizeMagnifierCtx.rect(0, 0, outW, outH);
+                    // Inner rect (crop area) - counter-clockwise to create hole
+                    resizeMagnifierCtx.rect(magLeft + magWidth, magTop, -magWidth, magHeight);
+                    resizeMagnifierCtx.fill('evenodd');
+
+                    // Draw crop border
+                    resizeMagnifierCtx.strokeStyle = '#e5c07b';
+                    resizeMagnifierCtx.lineWidth = 2 * dpr;
+                    resizeMagnifierCtx.strokeRect(magLeft, magTop, magWidth, magHeight);
+                }
+
+                resizeMagnifierCtx.restore();
+            });
+        }
+
+        // Handle gesture start (drag or resize)
+        function handleGestureStart(evt) {
+            evt.preventDefault();
+
+            // Only handle single touch
+            if (evt.touches && evt.touches.length > 1) {
+                return;
+            }
+
+            // Check if this is a resize handle
+            if (evt.target.classList.contains('resize-handle')) {
+                return; // Let handleResizeStart handle this
+            }
+
+            // Set up for dragging the crop area
+            isDragging = true;
+
+            // Cancel any pending auto-update
+            if (autoUpdateTimer) {
+                clearTimeout(autoUpdateTimer);
+                autoUpdateTimer = null;
+            }
+            let point = getGesturePointFromEvent(evt);
+
+            // Use the wrapper's bounding rect (accounts for zoom transform)
+            const wrapperRect = zoomContentWrapper.getBoundingClientRect();
+
+            // Calculate the actual displayed image dimensions and offsets (in zoomed space)
+            const imageAspectRatio = imageData.width / imageData.height;
+            const baseMetrics = getBaseDisplayMetrics();
+            const offsetX = baseMetrics.offsetX * currentZoomLevel;
+            const offsetY = baseMetrics.offsetY * currentZoomLevel;
+
+            // The crop overlay left/top are in unzoomed wrapper coords, but getBoundingClientRect gives zoomed screen coords
+            const overlayRect = cropOverlay.getBoundingClientRect();
+
+            // Calculate drag start relative to the overlay position in screen coords
+            dragStart.x = point.x - overlayRect.left;
+            dragStart.y = point.y - overlayRect.top;
+
+            // Add move and end listeners for pointer/mouse events
+            if (window.PointerEvent) {
+                evt.target.setPointerCapture(evt.pointerId);
+                cropOverlay.addEventListener('pointermove', handleGestureMove, true);
+                cropOverlay.addEventListener('pointerup', handleGestureEnd, true);
+                cropOverlay.addEventListener('pointercancel', handleGestureEnd, true);
+            } else if (!evt.touches) {
+                // Mouse events - add move/end to document
+                document.addEventListener('mousemove', handleGestureMove, true);
+                document.addEventListener('mouseup', handleGestureEnd, true);
+            }
+
+            console.log('Drag started');
+        }
+
+        // Handle resize start
+        function handleResizeStart(evt) {
+            evt.preventDefault();
+            evt.stopPropagation();
+
+            // Only handle single touch
+            if (evt.touches && evt.touches.length > 1) {
+                return;
+            }
+
+            // Set up for resizing
+            isResizing = true;
+            resizeHandle = evt.target.className.split(' ')[1];
+
+            // Cancel any pending auto-update
+            if (autoUpdateTimer) {
+                clearTimeout(autoUpdateTimer);
+                autoUpdateTimer = null;
+            }
+
+            setMagnifierVisible(true);
+
+            if (imageData) {
+                const point = getGesturePointFromEvent(evt);
+                const wrapperRect = zoomContentWrapper.getBoundingClientRect();
+                const baseMetrics = getBaseDisplayMetrics();
+                const displayedWidth = baseMetrics.displayedWidth * currentZoomLevel;
+                const displayedHeight = baseMetrics.displayedHeight * currentZoomLevel;
+                const offsetX = baseMetrics.offsetX * currentZoomLevel;
+                const offsetY = baseMetrics.offsetY * currentZoomLevel;
+
+                scheduleMagnifierUpdate(point, wrapperRect, displayedWidth, displayedHeight, offsetX, offsetY);
+            }
+
+            // Add move and end listeners for pointer/mouse events
+            if (window.PointerEvent) {
+                evt.target.setPointerCapture(evt.pointerId);
+                evt.target.addEventListener('pointermove', handleGestureMove, true);
+                evt.target.addEventListener('pointerup', handleGestureEnd, true);
+                evt.target.addEventListener('pointercancel', handleGestureEnd, true);
+            } else if (!evt.touches) {
+                // Mouse events - add move/end to document
+                document.addEventListener('mousemove', handleGestureMove, true);
+                document.addEventListener('mouseup', handleGestureEnd, true);
+            }
+
+            console.log('Resize started:', resizeHandle);
+        }
+
+        // Handle gesture move (drag or resize)
+        function handleGestureMove(evt) {
+            evt.preventDefault();
+
+            if (!isDragging && !isResizing) return;
+
+            let point = getGesturePointFromEvent(evt);
+
+            // Use wrapper's bounding rect (accounts for zoom transform via getBoundingClientRect)
+            const wrapperRect = zoomContentWrapper.getBoundingClientRect();
+
+            // Calculate displayed dimensions in zoomed screen space
+            const baseMetrics = getBaseDisplayMetrics();
+            const displayedWidth = baseMetrics.displayedWidth * currentZoomLevel;
+            const displayedHeight = baseMetrics.displayedHeight * currentZoomLevel;
+            const offsetX = baseMetrics.offsetX * currentZoomLevel;
+            const offsetY = baseMetrics.offsetY * currentZoomLevel;
+
+            // Calculate scale based on actual zoomed displayed dimensions
+            let scaleX = imageData.width / displayedWidth;
+            let scaleY = imageData.height / displayedHeight;
+
+            if (isDragging) {
+                // Get the overlay's current screen position
+                const overlayScreenX = point.x - dragStart.x;
+                const overlayScreenY = point.y - dragStart.y;
+
+                // Convert screen position back to image coordinates
+                let newX = Math.round((overlayScreenX - wrapperRect.left - offsetX) * scaleX);
+                let newY = Math.round((overlayScreenY - wrapperRect.top - offsetY) * scaleY);
+
+                // Clamp to image bounds
+                let width = parseInt(document.getElementById('cropWidthDisplay').textContent);
+                let height = parseInt(document.getElementById('cropHeightDisplay').textContent);
+                newX = Math.max(0, Math.min(newX, imageData.width - width));
+                newY = Math.max(0, Math.min(newY, imageData.height - height));
+
+                updateCropOverlay(newX, newY, width, height);
+            }
+
+            if (isResizing) {
+                // For resize, pass the wrapper rect and zoomed dimensions
+                scheduleMagnifierUpdate(point, wrapperRect, displayedWidth, displayedHeight, offsetX, offsetY);
+                handleResize(point, scaleX, scaleY, offsetX, offsetY, wrapperRect);
+            }
+        }
+
+        function handleResize(point, scaleX, scaleY, offsetX, offsetY, wrapperRect) {
+            // Adjust point coordinates to account for image offset (wrapperRect already reflects zoom)
+            let adjustedX = point.x - wrapperRect.left - offsetX;
+            let adjustedY = point.y - wrapperRect.top - offsetY;
+
+            let mouseX = adjustedX * scaleX;
+            let mouseY = adjustedY * scaleY;
+
+            let currentX = parseInt(document.getElementById('cropXDisplay').textContent);
+            let currentY = parseInt(document.getElementById('cropYDisplay').textContent);
+            let currentWidth = parseInt(document.getElementById('cropWidthDisplay').textContent);
+            let currentHeight = parseInt(document.getElementById('cropHeightDisplay').textContent);
+
+            // Calculate minimum sizes (20% of image)
+            let minWidth = Math.round(imageData.width * 0.2);
+            let minHeight = Math.round(imageData.height * 0.2);
+
+            let newX = currentX;
+            let newY = currentY;
+            let newWidth = currentWidth;
+            let newHeight = currentHeight;
+
+            // Calculate the original bounds (these should NEVER move)
+            let originalRight = currentX + currentWidth;
+            let originalBottom = currentY + currentHeight;
+
+            switch (resizeHandle) {
+                case 'se': // Bottom-right corner - only right and bottom move
+                    newWidth = Math.max(minWidth, Math.min(mouseX - currentX, imageData.width - currentX));
+                    newHeight = Math.max(minHeight, Math.min(mouseY - currentY, imageData.height - currentY));
+                    // X and Y stay fixed
+                    break;
+                case 'nw': // Top-left corner - only top and left move
+                    newX = Math.max(0, Math.min(mouseX, originalRight - minWidth));
+                    newY = Math.max(0, Math.min(mouseY, originalBottom - minHeight));
+                    newWidth = originalRight - newX;
+                    newHeight = originalBottom - newY;
+                    // Right and bottom edges stay fixed
+                    break;
+                case 'ne': // Top-right corner - only top and right move
+                    newY = Math.max(0, Math.min(mouseY, originalBottom - minHeight));
+                    newWidth = Math.max(minWidth, Math.min(mouseX - currentX, imageData.width - currentX));
+                    newHeight = originalBottom - newY;
+                    // X and bottom stay fixed
+                    break;
+                case 'sw': // Bottom-left corner - only bottom and left move
+                    newX = Math.max(0, Math.min(mouseX, originalRight - minWidth));
+                    newWidth = originalRight - newX;
+                    newHeight = Math.max(minHeight, Math.min(mouseY - currentY, imageData.height - currentY));
+                    // Y and right stay fixed
+                    break;
+                case 'n': // Top edge - only top moves
+                    newY = Math.max(0, Math.min(mouseY, originalBottom - minHeight));
+                    newHeight = originalBottom - newY;
+                    // X, width, and bottom stay fixed
+                    break;
+                case 's': // Bottom edge - only bottom moves
+                    newHeight = Math.max(minHeight, Math.min(mouseY - currentY, imageData.height - currentY));
+                    // X, Y, and width stay fixed
+                    break;
+                case 'w': // Left edge - only left moves
+                    newX = Math.max(0, Math.min(mouseX, originalRight - minWidth));
+                    newWidth = originalRight - newX;
+                    // Y, height, and right stay fixed
+                    break;
+                case 'e': // Right edge - only right moves
+                    newWidth = Math.max(minWidth, Math.min(mouseX - currentX, imageData.width - currentX));
+                    // X, Y, and height stay fixed
+                    break;
+            }
+
+            // Round to integers for clean display
+            newX = Math.round(newX);
+            newY = Math.round(newY);
+            newWidth = Math.round(newWidth);
+            newHeight = Math.round(newHeight);
+
+            updateCropOverlay(newX, newY, newWidth, newHeight);
+        }
+
+        // Handle gesture end (drag or resize)
+        function handleGestureEnd(evt) {
+            evt.preventDefault();
+
+            // Check for remaining touches
+            if (evt.touches && evt.touches.length > 0) {
+                return;
+            }
+
+            // Remove event listeners for pointer/mouse events
+            if (window.PointerEvent) {
+                if (evt.target.releasePointerCapture) {
+                    evt.target.releasePointerCapture(evt.pointerId);
+                }
+                cropOverlay.removeEventListener('pointermove', handleGestureMove, true);
+                cropOverlay.removeEventListener('pointerup', handleGestureEnd, true);
+                cropOverlay.removeEventListener('pointercancel', handleGestureEnd, true);
+
+                // Also remove from resize handles
+                document.querySelectorAll('.resize-handle').forEach(handle => {
+                    handle.removeEventListener('pointermove', handleGestureMove, true);
+                    handle.removeEventListener('pointerup', handleGestureEnd, true);
+                    handle.removeEventListener('pointercancel', handleGestureEnd, true);
+                });
+            } else if (!evt.touches) {
+                // Remove mouse listeners from document
+                document.removeEventListener('mousemove', handleGestureMove, true);
+                document.removeEventListener('mouseup', handleGestureEnd, true);
+            }
+
+            // Reset state
+            isDragging = false;
+            isResizing = false;
+            resizeHandle = '';
+            setMagnifierVisible(false);
+
+            // Center view on crop after releasing (only when zoomed)
+            if (currentZoomLevel > 1) {
+                centerViewOnCropAnimated();
+            }
+
+            // Auto-apply crop if auto update is enabled (debounced 1s)
+            if (autoUpdateEnabled) {
+                if (autoUpdateTimer) {
+                    clearTimeout(autoUpdateTimer);
+                }
+                autoUpdateTimer = setTimeout(() => {
+                    confirmCrop();
+                    autoUpdateTimer = null;
+                }, 1000);
+            }
+
+            console.log('Gesture ended');
+        }
+
+        function toggleValues() {
+            const cropValues = document.getElementById('cropValues');
+            const presetsContainer = document.querySelector('.presets');
+            const actionButtons = document.querySelector('.action-buttons');
+            const toggleBtn = document.getElementById('toggleValues');
+
+            if (valuesVisible) {
+                cropValues.style.display = 'none';
+                presetsContainer.style.display = 'none';
+                actionButtons.style.display = 'none';
+                toggleBtn.innerHTML = `
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+                    </svg>
+                    Show
+                `;
+                valuesVisible = false;
+            } else {
+                cropValues.style.display = 'flex';
+                presetsContainer.style.display = 'flex';
+                actionButtons.style.display = 'flex';
+                toggleBtn.innerHTML = `
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+                    </svg>
+                    Hide
+                `;
+                valuesVisible = true;
+            }
+        }
+
+        function openModal(field) {
+            currentModalField = field;
+            const modalOverlay = document.getElementById('modalOverlay');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalInput = document.getElementById('modalInput');
+
+            // Set title and current value
+            const fieldNames = {
+                'x': 'X Position',
+                'y': 'Y Position',
+                'width': 'Width',
+                'height': 'Height'
+            };
+
+            modalTitle.textContent = `Edit ${fieldNames[field]}`;
+            modalInput.value = document.getElementById(`crop${field.charAt(0).toUpperCase() + field.slice(1)}Display`).textContent;
+
+            // Show modal
+            modalOverlay.style.display = 'flex';
+            modalInput.focus();
+            modalInput.select();
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').style.display = 'none';
+            currentModalField = null;
+        }
+
+        function saveModalValue() {
+            if (!currentModalField) return;
+
+            const modalInput = document.getElementById('modalInput');
+            const value = parseInt(modalInput.value) || 0;
+
+            // Update the display value
+            document.getElementById(`crop${currentModalField.charAt(0).toUpperCase() + currentModalField.slice(1)}Display`).textContent = value;
+
+            // Update the crop overlay
+            updateCropOverlay();
+
+            closeModal();
+        }
+
+        function toggleAutoUpdate() {
+            const toggle = document.getElementById('autoUpdateToggle');
+            autoUpdateEnabled = !autoUpdateEnabled;
+
+            if (autoUpdateEnabled) {
+                toggle.classList.add('active');
+            } else {
+                toggle.classList.remove('active');
+            }
+        }
+
+        function applyPreset(percentage) {
+            if (!imageData) return;
+
+            // Remove active class from all preset buttons
+            document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.remove('active'));
+            // Add active class to clicked button
+            event.target.classList.add('active');
+
+            let width = Math.round(imageData.width * percentage / 100);
+            let height = Math.round(imageData.height * percentage / 100);
+            let x = Math.round((imageData.width - width) / 2);
+            let y = Math.round((imageData.height - height) / 2);
+
+            updateCropOverlay(x, y, width, height);
+        }
+
+        function confirmCrop() {
+            let cropData = {
+                x: parseInt(document.getElementById('cropXDisplay').textContent),
+                y: parseInt(document.getElementById('cropYDisplay').textContent),
+                width: parseInt(document.getElementById('cropWidthDisplay').textContent),
+                height: parseInt(document.getElementById('cropHeightDisplay').textContent)
+            };
+
+            fetch(SERVER_BASE + '/apply-crop', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(cropData)
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Save the applied crop data as the new saved state
+                        savedCropData = { ...cropData };
+                        cropHasChanged = false;
+                        updateCropChangeUI();
+
+                        // Show success state (green) for 3 seconds
+                        const applyBtn = document.getElementById('applyBtn');
+                        applyBtn.classList.remove('initial');
+                        applyBtn.classList.add('success');
+
+                        setTimeout(() => {
+                            // Return to default blue state
+                            applyBtn.classList.remove('success');
+                        }, 3000);
+
+                        if (data.streaming_restarted) {
+                            showStatusMessage('Crop settings applied! Streaming restarted with new crop area.<br>Sending refresh signal to streaming pages...', 'success');
+
+                            // Wait 500ms then send refresh signal to any existing streaming pages
+                            setTimeout(() => {
+                                // Signal via localStorage for cross-tab communication
+                                localStorage.setItem('bcc_refresh_streaming', JSON.stringify({
+                                    timestamp: Date.now(),
+                                    action: 'refresh'
+                                }));
+
+                                // Also broadcast using BroadcastChannel for immediate communication
+                                if (typeof BroadcastChannel !== 'undefined') {
+                                    const channel = new BroadcastChannel('bcc_streaming_refresh');
+                                    channel.postMessage({
+                                        action: 'refresh',
+                                        timestamp: Date.now()
+                                    });
+                                    channel.close();
+                                }
+
+                                console.log('Settings: Sent refresh signal to streaming pages');
+
+                                // Update status message
+                                showStatusMessage('Crop settings applied! Streaming restarted.<br>Refresh signal sent to streaming pages.', 'success');
+
+                            }, 500);
+                        } else {
+                            showStatusMessage('Crop settings applied! Updated Blender panel.', 'success');
+                        }
+
+                        // Show streaming controls
+                        document.getElementById('streamToggle').style.display = 'inline-flex';
+
+                        // Update streaming status
+                        updateStreamingStatus();
+                    } else {
+                        showStatusMessage('Error: ' + (data.error || 'Unknown error'), 'error');
+                    }
+
+                    // Hide status after 5 seconds (longer for streaming restart)
+                    setTimeout(() => {
+                        closeStatusMessage();
+                    }, 5000);
+                })
+                .catch(error => {
+                    let statusEl = document.getElementById('statusMessage');
+                    statusEl.textContent = 'Network error: ' + error.message;
+                    statusEl.className = 'status error';
+                    statusEl.style.display = 'block';
+                });
+        }
+
+        function updateScreenshot() {
+            let screenshotBtn = document.querySelector('.action-btn.secondary');
+
+            // Disable button and show loading state
+            screenshotBtn.disabled = true;
+            screenshotBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 12H3V4h18v10z"/></svg>Updating...`;
+
+            showStatusMessage('Capturing new screenshot...', 'success');
+
+            fetch(SERVER_BASE + '/update-screenshot', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        showStatusMessage('Screenshot updated successfully!', 'success');
+
+                        // Force reload the screenshot image
+                        setTimeout(() => {
+                            loadScreenshot();
+                        }, 500);
+                    } else {
+                        showStatusMessage('Error: ' + (data.error || 'Failed to update screenshot'), 'error');
+                    }
+
+                    // Hide status after 3 seconds
+                    setTimeout(() => {
+                        closeStatusMessage();
+                    }, 3000);
+                })
+                .catch(error => {
+                    showStatusMessage('Network error: ' + error.message, 'error');
+
+                    setTimeout(() => {
+                        closeStatusMessage();
+                    }, 3000);
+                })
+                .finally(() => {
+                    // Re-enable button and restore text
+                    screenshotBtn.disabled = false;
+                    screenshotBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 12H3V4h18v10z"/></svg>Update Screenshot`;
+                });
+        }
+
+        function toggleStreaming() {
+            let streamBtn = document.getElementById('streamToggle');
+            let isStreaming = streamBtn.classList.contains('streaming');
+
+            let endpoint = isStreaming ? '/stop-streaming' : '/start-streaming';
+
+            fetch(SERVER_BASE + endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        updateStreamingStatus();
+
+                        if (data.streaming && data.url) {
+                            streamingUrl = data.url;
+                            showStreamingLink();
+
+                            // Show different messages based on device type
+                            if (isMobileDevice || isWebView) {
+                                showStatusMessage('Streaming started! Click "Open Stream" button to view.', 'success');
+                            } else {
+                                showStatusMessage(`Streaming started!<br>Watch at: <a href="${data.url}" target="_blank" style="color: #2c313a; text-decoration: underline;">${data.url}</a>`, 'success');
+                            }
+                        } else {
+                            hideStreamingLink();
+                            showStatusMessage(data.streaming ? 'Streaming started!' : 'Streaming stopped!', 'success');
+                        }
+
+                        setTimeout(() => {
+                            closeStatusMessage();
+                        }, 5000); // Show for 5 seconds when URL is displayed
+                    } else {
+                        showStatusMessage('Error: ' + (data.error || 'Unknown error'), 'error');
+                    }
+                })
+                .catch(error => {
+                    showStatusMessage('Network error: ' + error.message, 'error');
+                });
+        }
+
+        function updateStreamingStatus() {
+            fetch(SERVER_BASE + '/streaming-status')
+                .then(response => response.json())
+                .then(data => {
+                    let streamBtn = document.getElementById('streamToggle');
+
+                    if (data.crop_configured) {
+                        streamBtn.style.display = 'inline-flex';
+
+                        if (data.streaming) {
+                            streamBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>Stop Streaming`;
+                            streamBtn.classList.remove('stopped');
+                            streamBtn.classList.add('streaming');
+
+                            // Show streaming link if URL is available
+                            if (data.url) {
+                                streamingUrl = data.url;
+                                showStreamingLink();
+                            }
+                        } else {
+                            streamBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Start Streaming`;
+                            streamBtn.classList.remove('streaming');
+                            streamBtn.classList.add('stopped');
+
+                            // Hide streaming link when not streaming
+                            hideStreamingLink();
+                        }
+                    } else {
+                        streamBtn.style.display = 'none';
+                        hideStreamingLink();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error updating streaming status:', error);
+                });
+        }
+
+        // Initialize when page loads
+        window.addEventListener('load', function () {
+            init();
+            updateStreamingStatus();
+
+            // Poll streaming status every 2 seconds to keep button state in sync
+            setInterval(updateStreamingStatus, 2000);
+
+            // Poll for screenshot updates every 1 second to auto-refresh image
+            setInterval(checkScreenshotUpdate, 1000);
+
+            // Add a small delay to ensure DOM is fully ready for touch events
+            setTimeout(function () {
+                console.log('Touch events should now be active');
+
+                // Test if touch events are supported
+                if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                    console.log('Touch device detected');
+                    document.body.style.setProperty('-webkit-user-select', 'none');
+                    document.body.style.setProperty('user-select', 'none');
+                } else {
+                    console.log('Non-touch device detected');
+                }
+            }, 100);
+        });
+
+        // Refresh screenshot every 5 seconds if streaming is active
+        setInterval(loadScreenshot, 5000);
+
+        // IMPORTANT: Prevent this settings page from responding to refresh signals
+        // The refresh signals are only meant for streaming pages, not configuration pages
+        function preventSettingsPageRedirect() {
+            // Clear any refresh signals that might affect this page
+            if (window.location.pathname.includes('/settings') || window.location.pathname.includes('/apply-crop')) {
+                // This is a settings/configuration page, not a streaming page
+                // Remove any refresh signals to prevent accidental redirects
+                try {
+                    const refreshData = localStorage.getItem('bcc_refresh_streaming');
+                    if (refreshData) {
+                        const parsed = JSON.parse(refreshData);
+                        const timeDiff = Date.now() - parsed.timestamp;
+                        // Only clear recent signals that might be meant for streaming pages
+                        if (timeDiff < 5000) {
+                            console.log('Settings page: Ignoring refresh signal meant for streaming page');
+                            // Don't remove it completely, just ignore it on this page
+                        }
+                    }
+                } catch (error) {
+                    // Ignore errors
+                }
+            }
+        }
+
+        // Check every second to ensure we don't accidentally redirect
+        setInterval(preventSettingsPageRedirect, 1000);
+
+        // Also prevent any BroadcastChannel messages from affecting this page
+        if (typeof BroadcastChannel !== 'undefined') {
+            const channel = new BroadcastChannel('bcc_streaming_refresh');
+            channel.onmessage = function (event) {
+                if (event.data.action === 'refresh') {
+                    console.log('Settings page: Ignoring refresh broadcast meant for streaming page');
+                    // Do nothing - this page should not refresh
+                }
+            };
+        }
+
+        // ==========================================
+        // ZOOM CONTROLS
+        // ==========================================
+
+        function setupZoomControls() {
+            zoomContentWrapper = document.getElementById('zoomContentWrapper');
+            zoomSlider = document.getElementById('zoomSlider');
+            zoomLevelLabel = document.getElementById('zoomLevelLabel');
+            const canvasContainer = document.getElementById('canvasContainer');
+
+            if (!zoomSlider || !zoomContentWrapper || !canvasContainer) return;
+
+            // Input event for live updates (works with both mouse and touch)
+            zoomSlider.addEventListener('input', function () {
+                setZoomLevel(parseFloat(this.value));
+            });
+
+            // Prevent zoom slider touch from propagating to crop interactions
+            zoomSlider.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+            zoomSlider.addEventListener('touchmove', function (e) { e.stopPropagation(); }, { passive: true });
+            zoomSlider.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+
+            // Pan event listeners on canvas container (outside crop overlay)
+            // Register all event types for maximum mobile compatibility
+            canvasContainer.addEventListener('pointerdown', handlePanStart, false);
+            canvasContainer.addEventListener('touchstart', handlePanStart, { passive: false });
+            canvasContainer.addEventListener('mousedown', handlePanStart, false);
+        }
+
+        function setZoomLevel(level) {
+            level = Math.max(1, Math.min(4, level));
+            currentZoomLevel = level;
+
+            if (!zoomContentWrapper) return;
+
+            // Calculate transform-origin to center on the crop area
+            const cropCenterOrigin = getCropCenterAsPercentage();
+            zoomContentWrapper.style.transformOrigin = `${cropCenterOrigin.x}% ${cropCenterOrigin.y}%`;
+            applyWrapperTransform();
+
+            // Update pannable cursor
+            const canvasContainer = document.getElementById('canvasContainer');
+            if (canvasContainer) {
+                canvasContainer.classList.toggle('pannable', level > 1);
+            }
+
+            // Update slider position
+            if (zoomSlider) {
+                zoomSlider.value = level;
+            }
+
+            // Update label
+            if (zoomLevelLabel) {
+                zoomLevelLabel.textContent = `${Math.round(level * 100)}%`;
+            }
+
+            // Show/hide reset button visual feedback
+            const resetBtn = document.getElementById('zoomResetBtn');
+            if (resetBtn) {
+                resetBtn.style.opacity = level > 1 ? '1' : '0.5';
+            }
+        }
+
+        function resetZoom() {
+            // Smooth transition for reset
+            if (zoomContentWrapper) {
+                zoomContentWrapper.style.transition = 'transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+            }
+            panOffsetX = 0;
+            panOffsetY = 0;
+            setZoomLevel(1);
+
+            // Remove the extended transition after animation
+            setTimeout(() => {
+                if (zoomContentWrapper) {
+                    zoomContentWrapper.style.transition = 'transform 0.18s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+                }
+            }, 400);
+        }
+
+        function applyWrapperTransform() {
+            if (!zoomContentWrapper) return;
+            zoomContentWrapper.style.transform = `translate(${panOffsetX}px, ${panOffsetY}px) scale(${currentZoomLevel})`;
+        }
+
+        function getCropCenterAsPercentage() {
+            if (!imageData || !zoomContentWrapper) return { x: 50, y: 50 };
+
+            const baseMetrics = getBaseDisplayMetrics();
+            const cropX = parseInt(document.getElementById('cropXDisplay').textContent) || 0;
+            const cropY = parseInt(document.getElementById('cropYDisplay').textContent) || 0;
+            const cropW = parseInt(document.getElementById('cropWidthDisplay').textContent) || 100;
+            const cropH = parseInt(document.getElementById('cropHeightDisplay').textContent) || 100;
+
+            // Crop center in image pixel space
+            const cropCenterPxX = cropX + cropW / 2;
+            const cropCenterPxY = cropY + cropH / 2;
+
+            // Convert to wrapper percentage using base (unzoomed) display metrics
+            const scaleX = baseMetrics.displayedWidth / imageData.width;
+            const scaleY = baseMetrics.displayedHeight / imageData.height;
+
+            const cropCenterScreenX = baseMetrics.offsetX + cropCenterPxX * scaleX;
+            const cropCenterScreenY = baseMetrics.offsetY + cropCenterPxY * scaleY;
+
+            // Convert to percentage of wrapper size
+            const wrapperW = baseMetrics.containerRect.width;
+            const wrapperH = baseMetrics.containerRect.height;
+
+            return {
+                x: clamp((cropCenterScreenX / wrapperW) * 100, 0, 100),
+                y: clamp((cropCenterScreenY / wrapperH) * 100, 0, 100)
+            };
+        }
+
+        function calculateCenterPanOffsets() {
+            // Calculate what translate offsets are needed to put the crop center
+            // at the center of the viewport (canvas-container)
+            if (!imageData || !zoomContentWrapper) return { x: 0, y: 0 };
+
+            const baseMetrics = getBaseDisplayMetrics();
+            const cropX = parseInt(document.getElementById('cropXDisplay').textContent) || 0;
+            const cropY = parseInt(document.getElementById('cropYDisplay').textContent) || 0;
+            const cropW = parseInt(document.getElementById('cropWidthDisplay').textContent) || 100;
+            const cropH = parseInt(document.getElementById('cropHeightDisplay').textContent) || 100;
+
+            // Crop center in wrapper local coordinates (unscaled)
+            const scaleX = baseMetrics.displayedWidth / imageData.width;
+            const scaleY = baseMetrics.displayedHeight / imageData.height;
+            const cropCenterLocalX = baseMetrics.offsetX + (cropX + cropW / 2) * scaleX;
+            const cropCenterLocalY = baseMetrics.offsetY + (cropY + cropH / 2) * scaleY;
+
+            // Viewport center
+            const viewportCenterX = baseMetrics.containerRect.width / 2;
+            const viewportCenterY = baseMetrics.containerRect.height / 2;
+
+            // With transform-origin at crop center and scale applied,
+            // the crop center stays at cropCenterLocal position.
+            // We need translate to move it to viewport center.
+            return {
+                x: viewportCenterX - cropCenterLocalX,
+                y: viewportCenterY - cropCenterLocalY
+            };
+        }
+
+        function centerViewOnCrop() {
+            if (!zoomContentWrapper || currentZoomLevel <= 1) return;
+
+            // Set transform-origin to crop center and calculate pan to center in viewport
+            const cropCenterOrigin = getCropCenterAsPercentage();
+            zoomContentWrapper.style.transformOrigin = `${cropCenterOrigin.x}% ${cropCenterOrigin.y}%`;
+
+            const offsets = calculateCenterPanOffsets();
+            panOffsetX = offsets.x;
+            panOffsetY = offsets.y;
+            applyWrapperTransform();
+        }
+
+        function centerViewOnCropAnimated() {
+            if (!zoomContentWrapper) return;
+            if (currentZoomLevel <= 1) return;
+
+            // Smooth transition for centering
+            zoomContentWrapper.style.transition = 'transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+
+            // Set transform-origin to crop center and calculate pan to center in viewport
+            const cropCenterOrigin = getCropCenterAsPercentage();
+            zoomContentWrapper.style.transformOrigin = `${cropCenterOrigin.x}% ${cropCenterOrigin.y}%`;
+
+            const offsets = calculateCenterPanOffsets();
+            panOffsetX = offsets.x;
+            panOffsetY = offsets.y;
+            applyWrapperTransform();
+
+            // Restore normal transition
+            setTimeout(() => {
+                if (zoomContentWrapper) {
+                    zoomContentWrapper.style.transition = 'transform 0.18s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+                }
+            }, 400);
+        }
+
+        // ==========================================
+        // PAN GESTURE HANDLING
+        // ==========================================
+
+        function getPanPointFromEvent(evt) {
+            if (evt.touches && evt.touches.length > 0) {
+                return { x: evt.touches[0].clientX, y: evt.touches[0].clientY };
+            }
+            return { x: evt.clientX, y: evt.clientY };
+        }
+
+        function handlePanStart(evt) {
+            // Only pan when zoomed in
+            if (currentZoomLevel <= 1) return;
+
+            // Prevent double-start from dual pointer+touch events on same gesture
+            if (isPanning) return;
+
+            // Don't pan if clicking on the crop overlay, resize handles, or zoom controls
+            const target = evt.target;
+            if (target.closest('.crop-overlay') || target.closest('.zoom-controls') || target.closest('.overlay-controls')) {
+                return;
+            }
+
+            // Only handle single touch
+            if (evt.touches && evt.touches.length > 1) return;
+
+            evt.preventDefault();
+            evt.stopPropagation();
+            isPanning = true;
+
+            const point = getPanPointFromEvent(evt);
+            panStart.x = point.x;
+            panStart.y = point.y;
+            panStartOffset.x = panOffsetX;
+            panStartOffset.y = panOffsetY;
+
+            const canvasContainer = document.getElementById('canvasContainer');
+            canvasContainer.classList.add('panning');
+
+            // Disable CSS transition during pan for responsiveness
+            if (zoomContentWrapper) {
+                zoomContentWrapper.style.transition = 'none';
+            }
+
+            // Always attach move/end to document for reliable tracking
+            document.addEventListener('pointermove', handlePanMove, { passive: false });
+            document.addEventListener('pointerup', handlePanEnd, false);
+            document.addEventListener('pointercancel', handlePanEnd, false);
+            document.addEventListener('touchmove', handlePanMove, { passive: false });
+            document.addEventListener('touchend', handlePanEnd, false);
+            document.addEventListener('touchcancel', handlePanEnd, false);
+            document.addEventListener('mousemove', handlePanMove, false);
+            document.addEventListener('mouseup', handlePanEnd, false);
+        }
+
+        let panRAF = null;
+
+        function handlePanMove(evt) {
+            if (!isPanning) return;
+            evt.preventDefault();
+
+            const point = getPanPointFromEvent(evt);
+            const deltaX = point.x - panStart.x;
+            const deltaY = point.y - panStart.y;
+
+            panOffsetX = panStartOffset.x + deltaX;
+            panOffsetY = panStartOffset.y + deltaY;
+
+            // Use requestAnimationFrame for smooth rendering
+            if (panRAF) cancelAnimationFrame(panRAF);
+            panRAF = requestAnimationFrame(() => {
+                applyWrapperTransform();
+                panRAF = null;
+            });
+        }
+
+        function handlePanEnd(evt) {
+            if (!isPanning) return;
+            isPanning = false;
+
+            if (panRAF) {
+                cancelAnimationFrame(panRAF);
+                panRAF = null;
+            }
+            // Apply final position
+            applyWrapperTransform();
+
+            const canvasContainer = document.getElementById('canvasContainer');
+            canvasContainer.classList.remove('panning');
+
+            // Restore CSS transition
+            if (zoomContentWrapper) {
+                zoomContentWrapper.style.transition = 'transform 0.18s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+            }
+
+            // Remove all listeners from document
+            document.removeEventListener('pointermove', handlePanMove, { passive: false });
+            document.removeEventListener('pointerup', handlePanEnd, false);
+            document.removeEventListener('pointercancel', handlePanEnd, false);
+            document.removeEventListener('touchmove', handlePanMove, { passive: false });
+            document.removeEventListener('touchend', handlePanEnd, false);
+            document.removeEventListener('touchcancel', handlePanEnd, false);
+            document.removeEventListener('mousemove', handlePanMove, false);
+            document.removeEventListener('mouseup', handlePanEnd, false);
+        }
+
+        // Add keyboard support for modal
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                closeModal();
+            } else if (event.key === 'Enter' && document.getElementById('modalOverlay').style.display === 'flex') {
+                saveModalValue();
+            }
+        });
+
+        // Close modal when clicking outside
+        document.getElementById('modalOverlay').addEventListener('click', function (event) {
+            if (event.target === this) {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+
+</html>

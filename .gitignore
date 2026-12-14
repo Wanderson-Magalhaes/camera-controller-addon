@@ -1,0 +1,26 @@
+# Build output and caches
+core/bcc-streamer/target/
+dist/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+
+# Never commit binaries or files the add-on writes at run time
+blender_camera_controller/bin/
+blender_camera_controller/qr_cache/
+bcc_help_shown_v*.txt
+
+# AI assistant files (Claude, Codex and similar) are not part of this project
+.claude/
+.agents/
+.codex/
+.cursor/
+CLAUDE.md
+AGENTS.md
+
+# Editors and systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,74 @@
+# Camera Controller — Blender add-ons
+
+Control Blender's camera from your phone with the **Camera Controller** Android app:
+rotation, walk, height, zoom, World Tracking (ARCore), recording, and a live view of the
+camera on the phone.
+
+This repository holds the open-source parts:
+
+| Folder | What it is |
+|---|---|
+| `blender_camera_controller/` | Full add-on: control + camera streaming (MJPEG, low-latency H.264) + QR pairing |
+| `blender_camera_controller_light/` | Light add-on: control only, no extra dependencies, no streaming |
+| `core/bcc-streamer/` | Native low-latency streaming engine (Rust): GPU capture + hardware H.264 |
+| `tools/package_release.py` | Builds the release ZIPs and `SHA256SUMS.txt` |
+
+The Android app is a separate, closed-source product available on Google Play.
+
+## Install
+
+1. Download the ZIP for your system from **Releases**:
+   - `blender_camera_controller-<version>-windows-x64.zip` (or `-windows-arm64`, `-macos-arm64`, `-macos-x64`): full add-on with the native H.264 engine;
+   - `blender_camera_controller-<version>.zip`: full add-on without the native engine (Linux for now: MJPEG only);
+   - `blender_camera_controller_light-<version>.zip`: Light edition.
+2. Drag the ZIP onto the Blender window, or *Edit → Preferences → Get Extensions → ⌄ → Install from Disk*. Do not unzip it.
+3. Requires Blender 4.2 or newer.
+
+### Updates
+
+With **Allow Online Access** on (*Preferences → System → Network*), the add-on checks this
+repository's latest release shortly after Blender starts and when you click **Check for Updates**
+in its panel. A newer version is downloaded, its SHA-256 is checked against the release's
+`SHA256SUMS.txt`, and it is installed only after you click **Install**.
+
+## Security
+
+- **Pairing:** the QR code in the panel carries a 256-bit pairing key and the computer's id. The
+  phone stores it once (Android Keystore). Each connection derives a fresh session key
+  (HMAC-SHA256 with a per-session salt); the pairing key never travels over the network.
+- **Control channel:** commands are sealed with AES-256-GCM and protected against replay.
+  *Require Secure Connection* is on by default: Blender accepts paired phones only and ignores any
+  unencrypted command. *Forget Paired Phones* revokes every pairing.
+- **One phone at a time:** while a phone controls Blender, other phones are refused and told why.
+- **H.264 video:** every UDP datagram is AES-256-GCM sealed.
+- **Browser pages:** the camera view (MJPEG) and the Crop Configuration page require a private
+  access token; without it every request is refused.
+- **Updates:** downloaded only from this repository's releases, checked against `SHA256SUMS.txt`,
+  installed only after the user clicks Install.
+- **Light edition:** has no QR code, pairing or encryption. Its control channel accepts commands
+  from any device on the local network while its server runs: use it only on a network you trust.
+
+Report security problems privately to the address in the add-on's About panel rather than in a
+public issue.
+
+## Native engine (`core/bcc-streamer`)
+
+- **Windows:** DXGI Desktop Duplication → D3D11 video processor (crop, scale, BGRA→NV12 on the
+  GPU) → Media Foundation hardware H.264 (NVIDIA, AMD, Intel).
+- **macOS 12.3+:** ScreenCaptureKit (crop, scale, NV12 on the GPU) → VideoToolbox low-latency
+  H.264. macOS asks once for Screen Recording permission for Blender.
+
+Frames never reach the CPU before encoding. See `core/bcc-streamer/README.md`.
+
+```powershell
+cd core/bcc-streamer
+cargo build --release
+cargo test
+```
+
+The Linux engine (PipeWire + VAAPI) is not written yet; there the phone gets MJPEG. The add-on picks
+`bin/<platform>/bcc-streamer[.exe]` for the running system and architecture by itself.
+
+## License
+
+GPL-3.0-or-later, see `LICENSE`. Third-party Rust crates keep their own (MIT/Apache-2.0) licenses.

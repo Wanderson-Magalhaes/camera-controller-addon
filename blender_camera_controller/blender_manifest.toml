@@ -1,0 +1,27 @@
+schema_version = "1.0.0"
+
+id = "blender_camera_controller"
+version = "2.8.0"
+name = "Camera Controller"
+tagline = "Control camera movements from an Android device"
+maintainer = "Wanderson M. Pimenta"
+type = "add-on"
+
+# The Blender add-on follows the recommended open-source extension license.
+# The Android companion app is closed source and available on Google Play:
+# https://play.google.com/store/apps/details?id=com.wpm.blender_camera_controller
+website = "https://play.google.com/store/apps/details?id=com.wpm.blender_camera_controller"
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+copyright = [
+  "2025 Wanderson M. Pimenta",
+]
+
+[permissions]
+network = "Need network access to communicate with the mobile app and check GitHub for add-on updates"
+files = "Need file access to store generated QR codes and caches"
