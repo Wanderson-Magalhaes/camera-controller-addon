@@ -1,18 +1,32 @@
 # Active only in the public repository (github.com/Wanderson-Magalhaes/camera-controller-addon),
-# where this folder is the repository root. Push a tag such as v2.8.1 to publish a release.
+# where this folder is the repository root.
+#
+# - Push a tag such as v2.8.1: builds everything and publishes the release.
+# - Push to main, a pull request, or "Run workflow" with no tag: a test build. Nothing is
+#   published; the add-on ZIPs are kept as the run's "addon-packages" artifact to download.
+# - "Run workflow" with "Complete release" set to an existing tag (for example v2.8.0): builds
+#   that tag's code and adds to its release only the packages it is missing (a macOS package
+#   built later, for example), then rewrites SHA256SUMS.txt. Published files are never replaced.
 name: Release
 
 on:
-  # A tag such as v2.8.1 builds and publishes a release. A push to main or a pull request builds
-  # and checks everything the same way, without publishing (the publish step needs a tag).
   push:
     tags: ["v*"]
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      complete_release:
+        description: "Existing release tag to complete with missing packages (empty: test build only)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+
+env:
+  # The code to build: the release being completed, or what triggered the run.
+  SOURCE_REF: ${{ inputs.complete_release || github.ref }}
 
 jobs:
   engine-windows:
@@ -27,6 +41,8 @@ jobs:
             target: aarch64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
       - name: Rust toolchain
         run: rustup target add ${{ matrix.target }}
       - name: Test (x64 only, runs on this machine)
@@ -44,14 +60,17 @@ jobs:
   # macOS: ScreenCaptureKit + VideoToolbox (src/macos.rs, src/pipeline_macos.rs), macOS 12.3+.
   # Built on Apple silicon for both architectures. The encoder self-test runs here on synthetic
   # frames (a CI Mac has no Screen Recording permission, so capture is tested on a real Mac).
-  # continue-on-error: a macOS problem never blocks the Windows release; the generic package
-  # (no engine, MJPEG) still covers Macs then.
+  # continue-on-error: a macOS problem (or no free Mac runner) never blocks the Windows release;
+  # the generic package (no engine, MJPEG) covers Macs then, and "Complete release" can add the
+  # macOS packages later.
   engine-macos:
     name: Engine macOS
     runs-on: macos-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
       - name: Rust toolchain
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Build
@@ -86,8 +105,12 @@ jobs:
     needs: [engine-windows, engine-macos]
     if: ${{ !cancelled() && needs.engine-windows.result == 'success' }}
     runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -96,22 +119,54 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: engines
+          pattern: engine-*
       - name: Package
         run: |
           args="--engine windows-x64=engines/engine-windows-x64/bcc-streamer.exe --engine windows-arm64=engines/engine-windows-arm64/bcc-streamer.exe"
           for arch in arm64 x64; do
             f="engines/engine-macos-$arch/bcc-streamer"
-            if [ -f "$f" ]; then chmod +x "$f"; args="$args --engine macos-$arch=$f"; else echo "::warning::no macOS $arch engine in this release"; fi
+            if [ -f "$f" ]; then chmod +x "$f"; args="$args --engine macos-$arch=$f"; else echo "::warning::no macOS $arch engine in this build"; fi
           done
           python tools/package_release.py --out dist $args
+      - name: Keep the packages (test build artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: addon-packages
+          path: dist/*
       - name: Check the tag matches the add-on version
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.complete_release != ''
         run: |
+          tag="${{ inputs.complete_release || github.ref_name }}"
           version=$(grep -Po '^version = "\K[^"]+' blender_camera_controller/blender_manifest.toml)
-          test "v$version" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} does not match add-on $version"; exit 1; }
+          test "v$version" = "$tag" || { echo "Tag $tag does not match add-on $version"; exit 1; }
       - name: Publish the GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.complete_release == ''
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           generate_release_notes: true
+      - name: Complete the existing release with missing packages
+        if: inputs.complete_release != ''
+        run: |
+          tag="${{ inputs.complete_release }}"
+          existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir published
+          cp published/SHA256SUMS.txt merged.txt
+          added=()
+          for f in dist/*.zip; do
+            name=$(basename "$f")
+            if echo "$existing" | grep -qxF "$name"; then
+              echo "Already published, kept as is: $name"
+            else
+              echo "$(sha256sum "$f" | cut -d' ' -f1)  $name" >> merged.txt
+              added+=("$f")
+            fi
+          done
+          if [ ${#added[@]} -eq 0 ]; then
+            echo "::notice::Release $tag already has every package built here; nothing to add."
+            exit 0
+          fi
+          mkdir -p upload && cp merged.txt upload/SHA256SUMS.txt
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${added[@]}"
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" upload/SHA256SUMS.txt --clobber
+          echo "::notice::Added to $tag: ${added[*]}"
