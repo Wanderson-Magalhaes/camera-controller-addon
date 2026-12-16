@@ -291,7 +291,7 @@ def update_auto_butterworth_smooth(self, context):
 ADDON_NAME = "Camera Controller"
 ADDON_DESCRIPTION = "Control camera movements using a mobile device via UDP connection"
 ADDON_AUTHOR = "Wanderson M. Pimenta"
-ADDON_VERSION = (2, 8, 0)
+ADDON_VERSION = (2, 8, 1)
 ADDON_BLENDER_VERSION = (4, 2, 0)
 ADDON_LOCATION = "View3D > Sidebar > Camera Controller"
 ADDON_CATEGORY = "Camera"
@@ -676,7 +676,7 @@ def check_and_install_dependencies():
 
         global _dependency_completion_message_timer_cb
         _dependency_completion_message_timer_cb = show_message
-        bpy.app.timers.register(_dependency_completion_message_timer_cb, first_interval=0.5)
+        bpy.app.timers.register(_dependency_completion_message_timer_cb, first_interval=0.5, persistent=True)
     
     def dependency_thread(prefer_extension_storage=True):
         global dependency_check_running, dependency_check_complete
@@ -821,19 +821,19 @@ def check_and_install_dependencies():
 
     global _dependency_start_thread_timer_cb
     _dependency_start_thread_timer_cb = start_thread_when_ready
-    bpy.app.timers.register(_dependency_start_thread_timer_cb, first_interval=0.1)
+    bpy.app.timers.register(_dependency_start_thread_timer_cb, first_interval=0.1, persistent=True)
 
 def register():
     """Register addon classes, properties, timers, and handlers."""
     try:
         global _temp_cleanup_timer_cb
         _temp_cleanup_timer_cb = _cleanup_leftover_extension_temp_dirs
-        bpy.app.timers.register(_temp_cleanup_timer_cb, first_interval=0.2)
+        bpy.app.timers.register(_temp_cleanup_timer_cb, first_interval=0.2, persistent=True)
 
         global _streaming_availability_timer_cb
         _streaming_availability_attempts["count"] = 0
         _streaming_availability_timer_cb = _refresh_streaming_availability_after_startup
-        bpy.app.timers.register(_streaming_availability_timer_cb, first_interval=0.5)
+        bpy.app.timers.register(_streaming_availability_timer_cb, first_interval=0.5, persistent=True)
 
         # Initialize QR code generator first
         qr_code_generator.init_qrcode()
@@ -1309,7 +1309,7 @@ def register():
         # Schedule zoom factor initialization
         global _zoom_init_timer_cb
         _zoom_init_timer_cb = initialize_zoom_factor
-        bpy.app.timers.register(_zoom_init_timer_cb, first_interval=0.5)
+        bpy.app.timers.register(_zoom_init_timer_cb, first_interval=0.5, persistent=True)
         
         # Add property to camera data to sync zoom factor when lens_unit changes
         def camera_lens_unit_update(self, context):

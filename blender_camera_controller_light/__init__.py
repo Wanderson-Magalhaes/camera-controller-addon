@@ -10,7 +10,7 @@ from bpy.props import BoolProperty, FloatProperty
 ADDON_NAME = "Camera Controller Light"
 ADDON_DESCRIPTION = "Dependency-free camera, object, and timeline control over UDP"
 ADDON_AUTHOR = "Wanderson M. Pimenta"
-ADDON_VERSION = (2, 8, 0)
+ADDON_VERSION = (2, 8, 1)
 ADDON_BLENDER_VERSION = (4, 2, 0)
 ADDON_LOCATION = "View3D > Sidebar > Camera Controller Light"
 ADDON_CATEGORY = "Camera"
@@ -304,6 +304,16 @@ def _unregister_scene_properties():
             delattr(bpy.types.Scene, name)
 
 
+def _initialize_zoom_factor():
+    try:
+        scene = bpy.context.scene
+        if scene and scene.camera:
+            scene.zoom_factor_light = camera_controller.convert_camera_value_to_zoom_factor(scene.camera)
+    except Exception:
+        pass
+    return None
+
+
 def _register_impl():
     operators.register_operators()
     panels.register_panels()
@@ -322,16 +332,9 @@ def _register_impl():
     )
     github_updates.schedule_startup_check()
 
-    def initialize_zoom_factor():
-        try:
-            scene = bpy.context.scene
-            if scene and scene.camera:
-                scene.zoom_factor_light = camera_controller.convert_camera_value_to_zoom_factor(scene.camera)
-        except Exception:
-            pass
-        return None
-
-    bpy.app.timers.register(initialize_zoom_factor, first_interval=0.5)
+    # Persistent: opening a .blend directly loads it right after registration,
+    # and Blender drops non-persistent timers on file load.
+    bpy.app.timers.register(_initialize_zoom_factor, first_interval=0.5, persistent=True)
     print("Camera Controller Light: registered without external dependencies")
 
 
@@ -361,6 +364,11 @@ def register():
 def unregister():
     global server_running, udp_socket
     server_running = False
+    try:
+        if bpy.app.timers.is_registered(_initialize_zoom_factor):
+            bpy.app.timers.unregister(_initialize_zoom_factor)
+    except Exception:
+        pass
     update_manager.shutdown()
     try:
         server.stop_server()

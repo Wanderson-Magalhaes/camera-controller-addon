@@ -1,3 +1,19 @@
+## What's fixed in this version
+
+- **Opening a project directly no longer gets stuck.** If you opened Blender by double-clicking
+  a `.blend` file, the Camera Controller panel could stay on "Installing Dependencies... 0/16"
+  forever and the add-on never finished starting. It now starts normally however you open Blender.
+- **Light edition: the zoom matches your camera again.** In the same situation, the Light
+  edition's zoom slider ignored the camera's lens and started at 0. It now reads the lens when
+  the project opens.
+
+## Works with app 2.8.0
+
+**This add-on works with Camera Controller app 2.8.0 with no issues.** There is no new app
+version: keep the app you have. Version 2.8.1 only fixes the add-on; the connection between the
+app and Blender is unchanged, so every app feature works exactly as before. Your phone stays
+paired after the update; you do not need to scan the QR code again.
+
 ## Which file do I need?
 
 | File | System | Camera Streaming |

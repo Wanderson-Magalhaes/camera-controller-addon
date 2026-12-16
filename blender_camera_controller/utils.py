@@ -560,7 +560,7 @@ def update_dependency_progress_ui():
                 
         # If installation is still running, schedule another update
         if progress_info['running'] and not progress_info['complete']:
-            bpy.app.timers.register(update_dependency_progress_ui, first_interval=0.3)
+            bpy.app.timers.register(update_dependency_progress_ui, first_interval=0.3, persistent=True)
         else:
             # Installation completed - ensure we show 100% and do a final refresh
             if progress_info['complete']:
@@ -585,6 +585,6 @@ def start_dependency_progress_ui_updates():
     """Start continuous UI updates for dependency installation progress"""
     try:
         if not bpy.app.timers.is_registered(update_dependency_progress_ui):
-            bpy.app.timers.register(update_dependency_progress_ui, first_interval=0.1)
+            bpy.app.timers.register(update_dependency_progress_ui, first_interval=0.1, persistent=True)
     except Exception as e:
         debug_print(f"Error starting dependency progress UI updates: {e}")
