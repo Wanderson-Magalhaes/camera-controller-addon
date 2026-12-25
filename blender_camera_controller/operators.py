@@ -72,6 +72,13 @@ class BCC_OT_udp_server_start(bpy.types.Operator):
             )
             return {'CANCELLED'}
         
+        # The phone connection is always encrypted: without OpenSSL the server cannot start
+        from . import video_crypto
+        crypto_ready, crypto_error = video_crypto.available()
+        if not crypto_ready:
+            self.report({'ERROR'}, f"Cannot start the server, encryption is unavailable: {crypto_error}")
+            return {'CANCELLED'}
+
         # Check if this is the first time and show help modal
         if is_first_time_user():
             # Clean old help flags first

@@ -10,7 +10,7 @@ from bpy.props import BoolProperty, FloatProperty
 ADDON_NAME = "Camera Controller Light"
 ADDON_DESCRIPTION = "Dependency-free camera, object, and timeline control over UDP"
 ADDON_AUTHOR = "Wanderson M. Pimenta"
-ADDON_VERSION = (2, 8, 1)
+ADDON_VERSION = (2, 8, 2)
 ADDON_BLENDER_VERSION = (4, 2, 0)
 ADDON_LOCATION = "View3D > Sidebar > Camera Controller Light"
 ADDON_CATEGORY = "Camera"

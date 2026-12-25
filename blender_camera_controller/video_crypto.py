@@ -63,6 +63,13 @@ def video_nonce(epoch: int, frame_id: int, index: int, parity: bool) -> bytes:
     )
 
 
+# macOS aborts the whole process (SIGABRT, not a Python exception) when anything loads the
+# unversioned /usr/lib/libcrypto.dylib, which is what find_library("crypto") returns there.
+# The versioned system libraries have a stable ABI. They live in the dyld shared cache, so
+# they cannot be globbed; a version this macOS does not have just raises OSError.
+_MACOS_SYSTEM_LIBCRYPTO = tuple(f"/usr/lib/libcrypto.{version}.dylib" for version in (46, 44, 42))
+
+
 def _libcrypto_candidates():
     try:
         import _ssl  # noqa: F401  (loads libcrypto into the process)
@@ -83,9 +90,11 @@ def _libcrypto_candidates():
                         yield path
         except OSError:
             pass
-    else:
+    elif sys.platform == "darwin":
         for folder in filter(None, (ssl_dir, os.path.join(sys.prefix, "lib"), os.path.dirname(ssl_dir))):
             yield from sorted(glob.glob(os.path.join(folder, "libcrypto*.dylib")))
+        yield from _MACOS_SYSTEM_LIBCRYPTO
+        return  # never find_library() here, see _MACOS_SYSTEM_LIBCRYPTO
     found = ctypes.util.find_library("crypto") or ctypes.util.find_library("libcrypto")
     if found:
         yield found

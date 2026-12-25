@@ -291,7 +291,7 @@ def update_auto_butterworth_smooth(self, context):
 ADDON_NAME = "Camera Controller"
 ADDON_DESCRIPTION = "Control camera movements using a mobile device via UDP connection"
 ADDON_AUTHOR = "Wanderson M. Pimenta"
-ADDON_VERSION = (2, 8, 1)
+ADDON_VERSION = (2, 8, 2)
 ADDON_BLENDER_VERSION = (4, 2, 0)
 ADDON_LOCATION = "View3D > Sidebar > Camera Controller"
 ADDON_CATEGORY = "Camera"

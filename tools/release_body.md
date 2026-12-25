@@ -1,18 +1,18 @@
 ## What's fixed in this version
 
-- **Opening a project directly no longer gets stuck.** If you opened Blender by double-clicking
-  a `.blend` file, the Camera Controller panel could stay on "Installing Dependencies... 0/16"
-  forever and the add-on never finished starting. It now starts normally however you open Blender.
-- **Light edition: the zoom matches your camera again.** In the same situation, the Light
-  edition's zoom slider ignored the camera's lens and started at 0. It now reads the lens when
-  the project opens.
+- **Mac: starting the server no longer closes Blender.** On macOS, the full edition could close
+  Blender when you started the server, with the message "Invalid dylib load". The add-on now uses
+  a system encryption library that macOS allows.
+- **A clear message instead of a failure.** If the encryption the phone connection needs is not
+  available on your computer, the add-on now tells you so and does not start the server.
 
-## Works with app 2.8.0
+The Light edition has no changes; only its version number follows the full edition.
 
-**This add-on works with Camera Controller app 2.8.0 with no issues.** There is no new app
-version: keep the app you have. Version 2.8.1 only fixes the add-on; the connection between the
-app and Blender is unchanged, so every app feature works exactly as before. Your phone stays
-paired after the update; you do not need to scan the QR code again.
+## Works with app 2.8.0 and newer
+
+**This add-on works with Camera Controller app 2.8.0, 2.8.1, and 2.8.2.** The connection between
+the app and Blender is unchanged. Your phone stays paired after the update; you do not need to
+scan the QR code again.
 
 ## Which file do I need?
 
