@@ -67,6 +67,8 @@ def video_nonce(epoch: int, frame_id: int, index: int, parity: bool) -> bytes:
 # unversioned /usr/lib/libcrypto.dylib, which is what find_library("crypto") returns there.
 # The versioned system libraries have a stable ABI. They live in the dyld shared cache, so
 # they cannot be globbed; a version this macOS does not have just raises OSError.
+# On macOS 26, 46 and 44 load but return zeros instead of encrypting, and 42 works:
+# _load() keeps the first one that passes _encrypts_correctly().
 _MACOS_SYSTEM_LIBCRYPTO = tuple(f"/usr/lib/libcrypto.{version}.dylib" for version in (46, 44, 42))
 
 
@@ -100,6 +102,25 @@ def _libcrypto_candidates():
         yield found
 
 
+# Known answer (NIST GCM test case 14): zero key, zero nonce, 16 zero bytes, no AAD.
+_KNOWN_SEALED = bytes.fromhex("cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919")
+
+
+def _encrypts_correctly(lib) -> bool:
+    """A library that loads is not enough: it must really encrypt, decrypt and refuse forgeries."""
+    try:
+        cipher = AesGcm(bytes(KEY_SIZE), lib)
+        nonce = bytes(NONCE_SIZE)
+        forged = _KNOWN_SEALED[:-1] + b"\x00"
+        return (
+            cipher.seal(nonce, bytes(16), b"") == _KNOWN_SEALED
+            and cipher.open(nonce, _KNOWN_SEALED, b"") == bytes(16)
+            and cipher.open(nonce, forged, b"") is None
+        )
+    except RuntimeError:
+        return False
+
+
 _lib = None
 _lib_error = None
 _lib_lock = threading.Lock()
@@ -126,9 +147,11 @@ def _load():
             for name in ("EVP_EncryptFinal_ex", "EVP_DecryptFinal_ex"):
                 getattr(lib, name).argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
             lib.EVP_CIPHER_CTX_ctrl.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+            if not _encrypts_correctly(lib):
+                continue
             _lib = lib
             return _lib
-        _lib_error = "OpenSSL libcrypto not found in this Python"
+        _lib_error = "no working OpenSSL libcrypto found"
         return None
 
 
@@ -139,10 +162,10 @@ def available() -> tuple[bool, str | None]:
 class AesGcm:
     """AES-256-GCM with the key schedule set once; one instance per thread."""
 
-    def __init__(self, key: bytes):
+    def __init__(self, key: bytes, lib=None):
         if len(key) != KEY_SIZE:
             raise ValueError("AES-256-GCM needs a 32-byte key")
-        lib = _load()
+        lib = lib or _load()
         if lib is None:
             raise RuntimeError(_lib_error)
         self._lib = lib
