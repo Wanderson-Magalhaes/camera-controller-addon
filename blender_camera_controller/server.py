@@ -505,6 +505,8 @@ def _build_pong_payload(request_data):
         "isLightVersion": False,
         "recording": bool(main.recording or getattr(main, "recording_preparing", False)),
         "baking": bool(main.baking_in_progress),
+        # The app lists the Blender versions this phone is paired with.
+        "blender": ".".join(map(str, bpy.app.version)),
     }
     _with_update_fields(main, payload)
 
@@ -1724,7 +1726,7 @@ def udp_server(server_port):
                 # One phone at a time: tell the other phone, so the app can explain it.
                 _tell_refused(gate, addr, "device_busy")
                 continue
-            if _answer_session_hello(data, addr):
+            if _answer_session_hello(data, addr) or _answer_pin_pairing(data, addr):
                 continue
             session = getattr(main, "control_session", None)
             if session is not None:
@@ -1735,7 +1737,7 @@ def udp_server(server_port):
                 if data is None:
                     _udp_debug_print(f"Dropped unauthenticated datagram from {addr}")
                     if gate is not None and not raw.startswith(b"BC"):
-                        # An unpaired (plaintext) phone: it must scan the QR code first.
+                        # An unpaired (plaintext) phone: it must scan the QR code or enter the PIN.
                         _tell_refused(gate, addr, "pairing_required")
                     continue
             if gate is not None:
@@ -1888,6 +1890,8 @@ def start_pairing_session(main, reset=False):
     main.session_salt = pairing.new_salt()
     main.video_session_key = pairing.session_key(main.pairing_key, main.session_salt)
     main.control_session = AddonControlSession(main.video_session_key)
+    from .pin_pairing import PinPairing
+    main.pin_pairing = PinPairing(main.pairing_server_id, main.pairing_key)
     from .phone_gate import PhoneGate
     main.phone_gate = PhoneGate()
 
@@ -1898,8 +1902,12 @@ def _tell_refused(gate, addr, message_type):
     if not gate.should_tell(addr) or not getattr(main, "udp_socket", None):
         return
     from .utils import encode_udp_json
+    data = {"version": ".".join(map(str, main.ADDON_VERSION))}
+    if message_type == "pairing_required":
+        data["pin"] = True  # this add-on also pairs with the PIN shown in the panel
+        data["blender"] = ".".join(map(str, bpy.app.version))
     try:
-        main.udp_socket.sendto(encode_udp_json(message_type, {"version": ".".join(map(str, main.ADDON_VERSION))}), addr)
+        main.udp_socket.sendto(encode_udp_json(message_type, data), addr)
     except OSError:
         pass
 
@@ -1922,6 +1930,25 @@ def _answer_session_hello(data, addr):
         main.udp_socket.sendto(reply, addr)  # always plaintext: the phone has no session key yet
     except OSError:
         pass
+    return True
+
+
+def _answer_pin_pairing(data, addr):
+    """Plaintext ``pin_hello`` / ``pin_proof`` (UDP thread, no bpy). True if handled."""
+    if b'"pin_' not in data or data[:2] == b"BC":
+        return False
+    obj = try_parse_udp_json(data.decode("utf-8", "replace").strip())
+    if not obj or str(obj.get("type", "")).lower() not in {"pin_hello", "pin_proof"}:
+        return False
+    main = get_main_module()
+    pin_pairing = getattr(main, "pin_pairing", None)
+    answer = pin_pairing.handle(obj) if pin_pairing is not None else None
+    if answer is not None and getattr(main, "udp_socket", None):
+        from .utils import encode_udp_json
+        try:
+            main.udp_socket.sendto(encode_udp_json(*answer), addr)
+        except OSError:
+            pass
     return True
 
 

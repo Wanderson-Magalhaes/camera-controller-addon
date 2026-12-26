@@ -3,13 +3,55 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ###############################################################################
 import os
+import shutil
 import sys
 import importlib
+import importlib.machinery
 import subprocess
 import platform
 import time
 import bpy
 import re
+
+# Compiled module each package cannot work without.
+_REQUIRED_NATIVE = {"PIL": "_imaging", "cv2": "cv2", "simplejpeg": "_jpeg", "greenlet": "_greenlet"}
+_TAGGED_NATIVE = re.compile(r"(?P<stem>.+?)\.(?:cp|cpython-)\d+[^.]*\.(?:pyd|so)")
+
+
+def package_problem(path):
+    """Why the package folder at ``path`` cannot work in this Python, or None if it looks fine.
+
+    An existing folder is not enough. "Copy Previous Settings" brings the folder from a Blender
+    with another Python version, whose compiled files (.cp311) this one cannot load, and an
+    interrupted installation leaves a folder with files missing. Nothing is imported here: an
+    imported package could not be replaced on Windows.
+    """
+    if not os.path.isdir(path):
+        return "folder not found"
+    if not os.path.isfile(os.path.join(path, "__init__.py")):
+        return "incomplete installation"
+    loadable, tagged = set(), set()
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            relative = os.path.relpath(os.path.join(root, name), path)
+            suffix = next((s for s in importlib.machinery.EXTENSION_SUFFIXES if name.endswith(s)), None)
+            match = _TAGGED_NATIVE.fullmatch(name)
+            stem = match["stem"] if match else name[:-len(suffix)] if suffix else None
+            if stem is None:
+                continue
+            stem = os.path.join(os.path.dirname(relative), stem)
+            if match:
+                tagged.add(stem)
+            # The bare ".pyd"/".so" suffix also matches files tagged for another Python.
+            if suffix and (not match or name == os.path.basename(stem) + suffix):
+                loadable.add(stem)
+    if tagged - loadable:
+        return "installed for another Python version"
+    required = _REQUIRED_NATIVE.get(os.path.basename(path))
+    if required and required not in loadable:
+        return "incomplete installation"
+    return None
+
 
 class DependencyManager:
     """
@@ -278,13 +320,13 @@ class DependencyManager:
     
     def _is_module_installed(self, module_info):
         """
-        Check if a module is installed by looking for its folder in the modules directory.
+        Check if a module is installed, complete and made for this Python version.
         
         Args:
             module_info: List [pip_install_name, expected_folder_name] or string (legacy support)
             
         Returns:
-            bool: True if the module folder exists, False otherwise.
+            bool: True if the module can be used, False if it must be installed (again).
         """
         try:
             # Handle both new format [install_name, folder_name_or_list] and legacy string format
@@ -293,7 +335,7 @@ class DependencyManager:
                 if self._should_skip_dependency(install_name):
                     return True
                 
-                # Handle multiple folders for a single install (e.g., qrcode[pil] -> ['qrcode', 'PIL'])
+                # Handle multiple folders for a single install in one entry
                 if isinstance(folder_info, list):
                     folder_names = folder_info
                     print(f"Checking for module: '{install_name}' -> folders: {folder_names}")
@@ -302,12 +344,12 @@ class DependencyManager:
                     all_found = True
                     for folder_name in folder_names:
                         module_path = os.path.join(self.module_directory, folder_name)
-                        exists = os.path.exists(module_path) and os.path.isdir(module_path)
+                        problem = package_problem(module_path)
                         
-                        if exists:
+                        if problem is None:
                             print(f"  + Found folder: {module_path}")
                         else:
-                            print(f"  - Missing folder: {module_path}")
+                            print(f"  - {module_path}: {problem}")
                             all_found = False
                     
                     if not all_found:
@@ -340,10 +382,9 @@ class DependencyManager:
             exists = os.path.exists(module_path)
             
             if exists:
-                # Also check if it's actually a directory and not just a file
-                is_directory = os.path.isdir(module_path)
-                print(f"Found module folder: {module_path} (is_directory: {is_directory})")
-                return is_directory
+                problem = package_problem(module_path)
+                print(f"Found module folder: {module_path} ({problem or 'ok'})")
+                return problem is None
             else:
                 print(f"Module folder not found: {module_path}")
                 
@@ -423,22 +464,9 @@ class DependencyManager:
                         self.installation_errors["numpy"] = output or "Failed to install numpy"
                         return False
             
-            # Special handling for qrcode[pil] - we WANT the dependencies (PIL)
-            if 'qrcode[pil]' in str(resolved_module_name).lower():
-                self._update_installation_detail("Downloading initial addon modules...")
-                cmd_modules = [
-                    self.python_executable, 
-                    "-m", "pip", 
-                    "install", 
-                    resolved_module_name, 
-                    "--target", 
-                    self.module_directory,
-                    "--upgrade"  # Allow dependencies for qrcode[pil]
-                ]
-                print(f"Using special handling for qrcode[pil] - allowing dependencies")
             # simplejpeg ships libjpeg-turbo in platform wheels. Never attempt a
             # source build inside Blender because it would require a native toolchain.
-            elif base_name == 'simplejpeg':
+            if base_name == 'simplejpeg':
                 self._update_installation_detail("Downloading the libjpeg-turbo JPEG encoder...")
                 cmd_modules = [
                     self.python_executable,
@@ -581,6 +609,13 @@ class DependencyManager:
             print(f"Exception during installation of {module_name}: {error_message}")
             return False
     
+    def _remove_unusable_numpy(self):
+        """Drop a NumPy copy made for another Python: it would hide the one Blender ships."""
+        path = os.path.join(self.module_directory or "", "numpy")
+        if self.module_directory and os.path.isdir(path) and package_problem(path):
+            print(f"Removing unusable NumPy copy: {path}")
+            shutil.rmtree(path, ignore_errors=True)
+
     def check_dependencies(self):
         """
         Check if all dependencies are installed.
@@ -589,6 +624,7 @@ class DependencyManager:
             list: A list of missing module info (install names).
         """
         self.missing_modules = []
+        self._remove_unusable_numpy()
         
         for module_info in self.dependencies:
             if not self._is_module_installed(module_info):

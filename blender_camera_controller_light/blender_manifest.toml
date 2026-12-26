@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "blender_camera_controller_light"
-version = "2.8.2"
+version = "2.8.3"
 name = "Camera Controller Light"
 tagline = "Control timelines, cameras, and objects without streaming"
 maintainer = "Wanderson M. Pimenta"

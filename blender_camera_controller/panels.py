@@ -348,6 +348,42 @@ def draw_object_settings(col_settings, context):
     row_delete.operator("bcc.delete_keyframes_modal", text="Right", icon='NEXT_KEYFRAME').side = 'right'
 
 
+def draw_phone_pairing(layout, scene):
+    """The two ways to pair a phone: the QR code, or the PIN after typing the address."""
+    qr_info = get_qr_code_info()
+    col = layout.box().column(align=True)
+    if qr_info['available']:
+        col.label(text="Connect with your phone:", icon='INFO')
+        col.template_icon(icon_value=qr_info['icon_id'], scale=8.0)
+    else:
+        col.label(text="QR Code not available", icon='ERROR')
+        if qr_info.get('error'):
+            col.label(text=qr_info['error'])
+    if scene.debug_mode or not qr_info['available']:
+        col.operator("bcc.regenerate_qr_code", text="Generate QR Code", icon='FILE_REFRESH')
+
+    main = main_module_for_panel()
+    pin_pairing = getattr(main, "pin_pairing", None)
+    if pin_pairing is not None:
+        pin = pin_pairing.pin
+        pin_col = col.box().column(align=True)
+        pin_col.label(
+            text="Or enter this PIN in the app:" if qr_info['available'] else "Enter this PIN in the app:",
+            icon='KEYINGSET')
+        row = pin_col.box().row()
+        row.alignment = 'CENTER'
+        row.scale_y = 1.2
+        row.label(text=f"{pin[:3]}  {pin[3:]}")
+
+    secure_col = col.column(align=True)
+    secure_col.scale_y = 0.9
+    session = getattr(main, "control_session", None)
+    if session is not None and session.secure_active():
+        secure_col.label(text="Phone connected securely", icon='LOCKED')
+    secure_col.label(text="Pair only once per phone.", icon='INFO')
+    secure_col.operator("bcc.forget_paired_phones", text="Forget Paired Phones", icon='UNLINKED')
+
+
 class BCC_PT_udp_server(bpy.types.Panel):
     bl_label = "Camera Controller"
     bl_idname = "BCC_PT_udp_server"
@@ -481,30 +517,7 @@ class BCC_PT_udp_server(bpy.types.Panel):
             row.operator("bcc.udp_server_stop", text="Stop Server", icon='SNAP_FACE')
             
             if scene.bcc_section_server_expanded:
-                # QR Code display
-                qr_info = get_qr_code_info()
-                if qr_info['available']:
-                    box = col.box()
-                    col_qr = box.column(align=True)
-                    col_qr.label(text="Connect with your phone:", icon='INFO')
-                    col_qr.template_icon(icon_value=qr_info['icon_id'], scale=8.0)
-                    secure_col = col_qr.column(align=True)
-                    secure_col.scale_y = 0.9
-                    session = getattr(main_module_for_panel(), "control_session", None)
-                    if session is not None and session.secure_active():
-                        secure_col.label(text="Phone connected securely (QR)", icon='LOCKED')
-                    secure_col.label(text="Scan once: the phone remembers this computer.", icon='INFO')
-                    secure_col.operator("bcc.forget_paired_phones", text="Forget Paired Phones", icon='UNLINKED')
-                    
-                    # Debug button for QR code regeneration
-                    if scene.debug_mode:
-                        col_qr.operator("bcc.regenerate_qr_code", text="Regenerate QR Code", icon='FILE_REFRESH')
-                else:
-                    # If QR code is not available, show info and regeneration button
-                    box = col.box()
-                    col_qr = box.column(align=True)
-                    col_qr.label(text="QR Code not available", icon='ERROR')
-                    col_qr.operator("bcc.regenerate_qr_code", text="Generate QR Code", icon='FILE_REFRESH')
+                draw_phone_pairing(col, scene)
 
                 box_server = col.box()
                 col_server = box_server.column(align=True)

@@ -2,11 +2,12 @@
 # Camera Controller - Persistent phone pairing
 # SPDX-License-Identifier: GPL-3.0-or-later
 ###############################################################################
-"""Pair a phone once (QR code), then connect securely every time.
+"""Pair a phone once (QR code or PIN), then connect securely every time.
 
 * ``pairing.json`` (add-on user folder, kept across add-on updates and Blender
   restarts) holds a random ``server_id`` and a 256-bit pairing key. The QR code
-  carries both; the app stores them encrypted (Android Keystore).
+  carries both, and pin_pairing.py delivers them to a phone that enters the PIN; the
+  app stores them encrypted (Android Keystore).
 * Each UDP server start draws a random 16-byte salt. Both sides derive the
   session key ``HMAC-SHA256(pairing_key, "bcc-session-v1" || salt)``; the video,
   control and MJPEG keys derive from it, so a long-lived pairing key never
@@ -16,7 +17,7 @@
   fingerprint of the pairing key, so the app knows a stored key is outdated).
   None of these is secret.
 * "Forget Paired Phones" replaces the pairing key: stored phones stop working
-  securely until they scan the QR code again.
+  securely until they pair again.
 """
 
 from __future__ import annotations

@@ -1,18 +1,20 @@
-## What's fixed in this version
+## What's new in this version
 
-- **Mac: starting the server no longer closes Blender.** On macOS, the full edition could close
-  Blender when you started the server, with the message "Invalid dylib load". The add-on now uses
-  a system encryption library that macOS allows.
-- **A clear message instead of a failure.** If the encryption the phone connection needs is not
-  available on your computer, the add-on now tells you so and does not start the server.
+- **The QR code always appears.** After copying your settings from an older Blender version, the
+  panel could show "QR Code not available". The add-on now makes the QR code by itself, without
+  extra Python packages.
+- **Pair with a PIN.** The panel also shows a 6-character PIN. If you cannot scan the QR code, type
+  the IP address and port in the app, tap Connect, and enter the PIN. This needs app 2.8.3.
+- **Packages from another Blender version are repaired.** The add-on now detects Python packages
+  that were copied from another Blender version and installs them again.
 
 The Light edition has no changes; only its version number follows the full edition.
 
 ## Works with app 2.8.0 and newer
 
-**This add-on works with Camera Controller app 2.8.0, 2.8.1, and 2.8.2.** The connection between
-the app and Blender is unchanged. Your phone stays paired after the update; you do not need to
-scan the QR code again.
+**This add-on works with Camera Controller app 2.8.0 and newer.** Pairing with the PIN needs app
+2.8.3; older versions pair with the QR code. Your phone stays paired after the update; you do not
+need to scan the QR code again.
 
 ## Which file do I need?
 

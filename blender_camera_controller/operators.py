@@ -22,8 +22,7 @@ from .camera_controller import (
 )
 from .qr_code_generator import (
     is_first_time_user, mark_help_as_shown, clean_old_help_flags,
-    generate_qr_code, install_qrcode_async, qrcode_installing, qrcode_install_complete,
-    trigger_qr_code_generation
+    generate_qr_code, trigger_qr_code_generation
 )
 from .streaming_manager import (
     start_streaming, stop_streaming, is_streaming_running, 
@@ -45,8 +44,6 @@ class BCC_OT_udp_server_start(bpy.types.Operator):
     bl_description = "Start the UDP server"
 
     def execute(self, context):
-        global qr_code_generation_attempts
-
         server_port = context.scene.udp_port
         if object_control_mode.is_object_mode(context.scene):
             object_control_mode.ensure_controlled_object(context.scene, context)
@@ -96,32 +93,9 @@ class BCC_OT_udp_server_start(bpy.types.Operator):
         start_server(server_port)
         self.report({"INFO"}, f"Server started on port {server_port}")
         
-        # Reset QR code generation attempts
-        qr_code_generation_attempts = 0
-        
-        # Handle QR code generation
-        try:
-            # Try direct import first
-            import qrcode as qrcode_module
-            debug_print("QR code module already available")
-            bpy.app.timers.register(generate_qr_code, first_interval=0.5)
-            self.report({"INFO"}, "QR code generation scheduled")
-        except ImportError:
-            # If import fails, check installation status
-            if qrcode_installing:
-                # Installation in progress, schedule QR generation for later
-                self.report({"INFO"}, "QR code module is being installed. QR code will be generated shortly.")
-                bpy.app.timers.register(generate_qr_code, first_interval=3.0)
-            elif qrcode_install_complete:
-                # Installation completed but module still not loaded properly
-                self.report({"WARNING"}, "QR code module installation completed but module not loaded. Trying again...")
-                bpy.app.timers.register(generate_qr_code, first_interval=1.0)
-            else:
-                # Start installation and schedule QR generation
-                self.report({"INFO"}, "QR code module not found. Starting installation...")
-                install_qrcode_async()
-                bpy.app.timers.register(generate_qr_code, first_interval=5.0)
-        
+        if not generate_qr_code():
+            self.report({"WARNING"}, "The QR code could not be generated. Pair the phone with the PIN shown in the panel")
+
         return {"FINISHED"}
 
 # Operator to stop the UDP server
@@ -816,7 +790,7 @@ class BCC_OT_show_help(bpy.types.Operator):
         sub_col = col.column(align=True)
         sub_col.label(text="   1. Click 'Start Server' in Blender")
         sub_col.label(text="   2. Open Camera Controller app (not camera)")
-        sub_col.label(text="   3. Scan QR code or enter IP/port manually")
+        sub_col.label(text="   3. Scan the QR code, or enter IP/port and then the PIN")
         sub_col.label(text="   4. Click 'Connect' for full controls")
         
         main_col.separator()
@@ -1867,10 +1841,12 @@ class BCC_OT_regenerate_qr_code(bpy.types.Operator):
     bl_description = "Manually regenerate the QR code for server connection"
 
     def execute(self, context):
-        if trigger_qr_code_generation():
-            self.report({'INFO'}, "QR code generation triggered")
-        else:
+        if not is_server_running():
             self.report({'ERROR'}, "Server not running. Start the server first to generate QR code.")
+        elif trigger_qr_code_generation():
+            self.report({'INFO'}, "QR code generated")
+        else:
+            self.report({'ERROR'}, "The QR code could not be generated. Pair the phone with the PIN shown in the panel")
         return {'FINISHED'}
 
 
@@ -1933,12 +1909,12 @@ class BCC_OT_open_addon_releases(bpy.types.Operator):
 
 
 class BCC_OT_forget_paired_phones(bpy.types.Operator):
-    """Replace the pairing key: every paired phone must scan the QR code again"""
+    """Replace the pairing key: every paired phone must pair again"""
     bl_idname = "bcc.forget_paired_phones"
     bl_label = "Forget Paired Phones"
     bl_description = (
-        "Revoke secure access for every phone that scanned the QR code (for example a "
-        "lost or lent phone). They must scan the new QR code to connect securely again"
+        "Revoke access for every paired phone (for example a lost or lent phone). "
+        "They must scan the new QR code or enter the new PIN to connect again"
     )
 
     def invoke(self, context, event):
@@ -1963,7 +1939,7 @@ class BCC_OT_forget_paired_phones(bpy.types.Operator):
             pass
         if getattr(main, "server_running", False):
             trigger_qr_code_generation()
-        self.report({'INFO'}, "Paired phones forgotten. Scan the new QR code to pair again.")
+        self.report({'INFO'}, "Paired phones forgotten. Scan the new QR code or enter the new PIN to pair again.")
         return {'FINISHED'}
 
 

@@ -22,7 +22,7 @@ This repository holds the open-source parts:
 
 | Folder | What it is |
 |---|---|
-| `blender_camera_controller/` | Full add-on: control + camera streaming (MJPEG, low-latency H.264) + QR pairing |
+| `blender_camera_controller/` | Full add-on: control + camera streaming (MJPEG, low-latency H.264) + QR code and PIN pairing |
 | `blender_camera_controller_light/` | Light add-on: control only, no extra dependencies, no streaming |
 | `core/bcc-streamer/` | Native low-latency streaming engine (Rust): GPU capture + hardware H.264 |
 | `tools/package_release.py` | Builds the release ZIPs and `SHA256SUMS.txt` |
@@ -47,7 +47,11 @@ in its panel. A newer version is downloaded, its SHA-256 is checked against the 
 
 - **Pairing:** the QR code in the panel carries a 256-bit pairing key and the computer's id. The
   phone stores it once (Android Keystore). Each connection derives a fresh session key
-  (HMAC-SHA256 with a per-session salt); the pairing key never travels over the network.
+  (HMAC-SHA256 with a per-session salt); the pairing key never travels in the clear.
+- **PIN:** a phone can pair with the 6-character PIN in the panel instead. The PIN drives a
+  password-authenticated key exchange (CPace-style, 2048-bit MODP group), and the pairing key is
+  sent sealed with its result. A recording cannot be used to guess the PIN; it is replaced after
+  five wrong attempts, after each pairing and at every server start. See `pin_pairing.py`.
 - **Control channel:** commands are sealed with AES-256-GCM and protected against replay.
   Blender accepts paired phones only and ignores any unencrypted command; this cannot be turned
   off. *Forget Paired Phones* revokes every pairing.

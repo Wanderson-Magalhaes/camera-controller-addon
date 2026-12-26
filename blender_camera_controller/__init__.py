@@ -291,7 +291,7 @@ def update_auto_butterworth_smooth(self, context):
 ADDON_NAME = "Camera Controller"
 ADDON_DESCRIPTION = "Control camera movements using a mobile device via UDP connection"
 ADDON_AUTHOR = "Wanderson M. Pimenta"
-ADDON_VERSION = (2, 8, 2)
+ADDON_VERSION = (2, 8, 3)
 ADDON_BLENDER_VERSION = (4, 2, 0)
 ADDON_LOCATION = "View3D > Sidebar > Camera Controller"
 ADDON_CATEGORY = "Camera"
@@ -433,7 +433,7 @@ _simplejpeg_spec = get_module_version('simplejpeg', SIMPLEJPEG_VERSION_MAP)
 _opencv_headless_spec = get_module_version('opencv-python-headless', OPENCV_HEADLESS_VERSION_MAP)
 
 REQUIRED_MODULES = [
-    ['qrcode[pil]', ['qrcode', 'PIL']],
+    ['Pillow', 'PIL'],
     ['mss', 'mss'],
     ['Flask==3.1.1', 'flask'],
     ['Werkzeug==3.1.3', 'werkzeug'],
@@ -479,7 +479,7 @@ dependency_installation_current_module = ""
 dependency_installation_detail = ""
 dependency_installation_status = {}  # Track which modules are installed/failed
 dependency_installation_descriptions = {
-    'qrcode[pil]': 'QR Code generation for easy mobile device connection',
+    'Pillow': 'Image library for the monitor previews of viewport streaming',
     'mss': 'Screen capture for viewport streaming functionality',
     'Flask': 'Web server framework for streaming and configuration interfaces',
     'Werkzeug': 'WSGI toolkit required by Flask web framework',
@@ -744,10 +744,6 @@ def check_and_install_dependencies():
                     except Exception as reload_error:
                         print(f"Camera Controller: Could not reload streaming modules automatically: {reload_error}")
                     
-                    # Check if qrcode was installed and trigger QR generation
-                    if dependency_installation_status.get('qrcode[pil]', False):
-                        print("QR code module was installed, forcing QR code generation...")
-                        qr_code_generator.force_qr_code_generation()
                     dependency_installation_detail = "All set. The full addon features are now ready to use."
                 else:
                     print("Camera Controller: Some dependencies could not be installed:")
@@ -836,7 +832,6 @@ def register():
         bpy.app.timers.register(_streaming_availability_timer_cb, first_interval=0.5, persistent=True)
 
         # Initialize QR code generator first
-        qr_code_generator.init_qrcode()
         qr_code_generator.init_preview_collections()
         
         # Register operators and panels
@@ -958,11 +953,6 @@ def register():
             precision=1,
             subtype='FACTOR',
             update=utils.update_zoom_factor
-        )
-        bpy.types.Scene.server_qr_path = StringProperty(
-            name="Server QR Code",
-            description="Path to the generated QR code image",
-            default=""
         )
         bpy.types.Scene.debug_mode = BoolProperty(
             name="Debug Mode",
@@ -1352,7 +1342,7 @@ class CameraControllerPreferences(bpy.types.AddonPreferences):
         
         # Define dependency descriptions directly in preferences
         dependency_descriptions = {
-            'qrcode[pil]': 'QR Code generation for easy mobile device connection',
+            'Pillow': 'Image library for the monitor previews of viewport streaming',
             'mss': 'Screen capture for viewport streaming functionality',
             'Flask': 'Web server framework for streaming and configuration interfaces',
             'Werkzeug': 'WSGI toolkit required by Flask web framework',
@@ -1388,7 +1378,7 @@ class CameraControllerPreferences(bpy.types.AddonPreferences):
                 if key.lower() == name_lower:
                     return description
             
-            # Try partial match (for cases like 'qrcode[pil]' vs 'qrcode')
+            # Try partial match (for cases like 'Flask' vs 'flask==3.1.1')
             for key, description in dependency_descriptions.items():
                 if name_lower in key.lower() or key.lower() in name_lower:
                     return description
@@ -1600,7 +1590,6 @@ def unregister():
         del bpy.types.Scene.acceleration_factor
         del bpy.types.Scene.world_tracking_scale
         del bpy.types.Scene.zoom_factor
-        del bpy.types.Scene.server_qr_path
         del bpy.types.Scene.debug_mode
         del bpy.types.Scene.streaming_auto_crop_debug_overlay
         del bpy.types.Scene.streaming_show_resolution_warning
