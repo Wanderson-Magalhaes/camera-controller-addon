@@ -7,7 +7,7 @@ import mathutils
 import math
 import threading
 import time
-from .utils import debug_print, smooth_exponential_curve, push_undo, send_udp_json
+from .utils import debug_print, smooth_exponential_curve, push_undo, safe_temp_override, send_udp_json
 from .smooth_filter import SmoothQuaternionFilter, SmoothWalkFilter, SmoothVerticalFilter, SmoothWorldTrackingFilter
 from .camera_utils import get_camera_leveler_state_from_basis
 from . import playback_audio
@@ -3569,7 +3569,7 @@ def apply_butterworth_smoothing():
         if bpy.context.object and bpy.context.object.mode != 'OBJECT':
             for area in bpy.context.screen.areas:
                 if area.type == 'VIEW_3D':
-                    with bpy.context.temp_override(area=area):
+                    with safe_temp_override(area=area):
                         if bpy.ops.object.mode_set.poll():
                             bpy.ops.object.mode_set(mode='OBJECT')
                     break
@@ -3603,7 +3603,7 @@ def apply_butterworth_smoothing():
             debug_print(f"Converting {area_to_convert.type} to Graph Editor")
             
             # Use area override to change the editor type
-            with bpy.context.temp_override(area=area_to_convert):
+            with safe_temp_override(area=area_to_convert):
                 # Change the editor type to Graph Editor
                 area_to_convert.type = 'GRAPH_EDITOR'
                 graph_area = area_to_convert
@@ -3616,7 +3616,7 @@ def apply_butterworth_smoothing():
             for area in bpy.context.screen.areas:
                 if area.type == 'VIEW_3D':
                     # Split the area vertically with minimal size for Graph Editor (95% for 3D View, 5% for Graph Editor)
-                    with bpy.context.temp_override(area=area):
+                    with safe_temp_override(area=area):
                         bpy.ops.screen.area_split(direction='VERTICAL', factor=0.95)
                     
                     # Find the newly created area (should be the bottom one)
@@ -3635,7 +3635,7 @@ def apply_butterworth_smoothing():
         return
     
     # Apply Butterworth smoothing using the Graph Editor area
-    with bpy.context.temp_override(area=graph_area):
+    with safe_temp_override(area=graph_area):
         has_fcurves = False
         rotation_keyframes_found = False
         location_keyframes_found = False
@@ -3763,7 +3763,7 @@ def apply_butterworth_smoothing():
             
             if current_graph_area:
                 # Remove the area
-                with bpy.context.temp_override(area=current_graph_area):
+                with safe_temp_override(area=current_graph_area):
                     bpy.ops.screen.area_close()
                 debug_print("Removed newly created Graph Editor area after applying Butterworth smoothing")
             else:
@@ -3792,7 +3792,7 @@ def apply_gaussian_smoothing():
         if bpy.context.object and bpy.context.object.mode != 'OBJECT':
             for area in bpy.context.screen.areas:
                 if area.type == 'VIEW_3D':
-                    with bpy.context.temp_override(area=area):
+                    with safe_temp_override(area=area):
                         if bpy.ops.object.mode_set.poll():
                             bpy.ops.object.mode_set(mode='OBJECT')
                     break
@@ -3815,7 +3815,7 @@ def apply_gaussian_smoothing():
         if compatible_areas:
             area_to_convert = compatible_areas[0]
             debug_print(f"Converting {area_to_convert.type} to Graph Editor")
-            with bpy.context.temp_override(area=area_to_convert):
+            with safe_temp_override(area=area_to_convert):
                 area_to_convert.type = 'GRAPH_EDITOR'
                 graph_area = area_to_convert
                 debug_print(f"Successfully converted {area_to_convert.type} to Graph Editor")
@@ -3823,7 +3823,7 @@ def apply_gaussian_smoothing():
             debug_print("No compatible areas found, creating new Graph Editor with minimal size")
             for area in bpy.context.screen.areas:
                 if area.type == 'VIEW_3D':
-                    with bpy.context.temp_override(area=area):
+                    with safe_temp_override(area=area):
                         bpy.ops.screen.area_split(direction='VERTICAL', factor=0.95)
                     areas_after_split = [a for a in bpy.context.screen.areas if a.type == 'VIEW_3D']
                     if len(areas_after_split) > 1:
@@ -3836,7 +3836,7 @@ def apply_gaussian_smoothing():
     if not graph_area:
         debug_print("Failed to find or create Graph Editor area. Cannot apply smoothing.")
         return False
-    with bpy.context.temp_override(area=graph_area):
+    with safe_temp_override(area=graph_area):
         has_fcurves = False
         rotation_keyframes_found = False
         location_keyframes_found = False
@@ -3937,7 +3937,7 @@ def apply_gaussian_smoothing():
                     current_graph_area = area
                     break
             if current_graph_area:
-                with bpy.context.temp_override(area=current_graph_area):
+                with safe_temp_override(area=current_graph_area):
                     bpy.ops.screen.area_close()
                 debug_print("Removed newly created Graph Editor area after applying Gaussian smoothing")
             else:
@@ -4123,7 +4123,7 @@ def apply_gaussian_smoothing_to_zoom(camera, factor=ZOOM_GAUSSIAN_FACTOR):
             "selected_objects": [camera],
             "selected_editable_objects": [camera],
         }
-        with bpy.context.temp_override(**override):
+        with safe_temp_override(**override):
             if not bpy.ops.graph.gaussian_smooth.poll():
                 debug_print("Gaussian smoothing operator is unavailable for the lens F-Curve")
                 return False
@@ -4912,7 +4912,7 @@ def bake_keyframes():
             if bpy.context.object and bpy.context.object.mode != 'OBJECT':
                 for area in bpy.context.screen.areas:
                     if area.type == 'VIEW_3D':
-                        with bpy.context.temp_override(area=area):
+                        with safe_temp_override(area=area):
                             if bpy.ops.object.mode_set.poll():
                                 bpy.ops.object.mode_set(mode='OBJECT')
                         break

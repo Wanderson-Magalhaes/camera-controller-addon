@@ -21,7 +21,7 @@ also replaced after a successful pairing and at every server start.
 Datagrams can be lost and sent again: the same ``nonce`` or ``id`` gets the same answer,
 and a repeated proof is not counted as another guess.
 
-No ``bpy`` here: answers come from the UDP thread, the panel only reads ``pin``.
+No ``bpy`` here: answers come from the UDP receiver, the panel only reads ``pin``.
 """
 
 from __future__ import annotations

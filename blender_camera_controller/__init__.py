@@ -291,7 +291,7 @@ def update_auto_butterworth_smooth(self, context):
 ADDON_NAME = "Camera Controller"
 ADDON_DESCRIPTION = "Control camera movements using a mobile device via UDP connection"
 ADDON_AUTHOR = "Wanderson M. Pimenta"
-ADDON_VERSION = (2, 8, 3)
+ADDON_VERSION = (2, 8, 4)
 ADDON_BLENDER_VERSION = (4, 2, 0)
 ADDON_LOCATION = "View3D > Sidebar > Camera Controller"
 ADDON_CATEGORY = "Camera"
@@ -1524,13 +1524,6 @@ def unregister():
 
     safe_call(server.stop_server)
     safe_call(object_control_mode.reset_runtime_state)
-    if getattr(server, "server_thread", None):
-        try:
-            if server.server_thread.is_alive():
-                server.server_thread.join(timeout=2.0)
-        except Exception as e:
-            print(f"Camera Controller: Error waiting server thread: {e}")
-
     safe_call(server.unregister_server_handlers)
     safe_call(camera_controller.unregister_frame_synced_update)
     safe_call(camera_controller.unregister_camera_timers)

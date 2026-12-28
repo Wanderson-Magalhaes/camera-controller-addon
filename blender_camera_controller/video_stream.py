@@ -21,19 +21,24 @@ from __future__ import annotations
 
 import os
 import platform
+import select
 import stat
 import subprocess
 import threading
 import time
 
 try:
-    from . import video_crypto
+    from . import quiet_threads, video_crypto
 except ImportError:  # loaded by path in tests
     import importlib.util as _util
     _spec = _util.spec_from_file_location(
         "bcc_video_crypto", os.path.join(os.path.dirname(os.path.abspath(__file__)), "video_crypto.py"))
     video_crypto = _util.module_from_spec(_spec)
     _spec.loader.exec_module(video_crypto)
+    _spec = _util.spec_from_file_location(
+        "bcc_quiet_threads", os.path.join(os.path.dirname(os.path.abspath(__file__)), "quiet_threads.py"))
+    quiet_threads = _util.module_from_spec(_spec)
+    _spec.loader.exec_module(quiet_threads)
 
 PROTOCOL_ID = "bcc-udp-h264-v2"
 SUBSCRIBER_TIMEOUT_S = 3.0
@@ -90,6 +95,39 @@ def find_native_streamer() -> str | None:
     return candidate
 
 
+def _has_output(pipe) -> bool:
+    """Whether reading the pipe returns at once (data, or the end of the output)."""
+    if os.name != "nt":
+        return bool(select.select([pipe], [], [], 0)[0])
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+    waiting = wintypes.DWORD(0)
+    peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+    peek.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID,
+                     ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    ok = peek(msvcrt.get_osfhandle(pipe.fileno()), None, 0, None, ctypes.byref(waiting), None)
+    return not ok or waiting.value > 0
+
+
+def _lines(pipe):
+    """Lines of the engine's output. Never blocks in a read where that can close Blender."""
+    if not quiet_threads.NEEDED:
+        yield from pipe
+        return
+    pending = b""
+    while True:
+        while not _has_output(pipe):
+            quiet_threads.sleep(0.5)  # the engine reports once a second
+        quiet_threads.checkpoint()
+        data = os.read(pipe.fileno(), 65536)
+        if not data:
+            return
+        *lines, pending = (pending + data).split(b"\n")
+        for line in lines:
+            yield line.decode("utf-8", "replace")
+
+
 class NativeStreamerProcess:
     """Same interface as :class:`H264UdpPublisher`, backed by the Rust process.
 
@@ -139,7 +177,11 @@ class NativeStreamerProcess:
         except Exception:
             pass
         try:
-            proc.wait(timeout=2.0)
+            if quiet_threads.NEEDED:
+                deadline = time.monotonic() + 2.0
+                while proc.poll() is None and time.monotonic() < deadline:
+                    quiet_threads.sleep(0.02)
+            proc.wait(timeout=0.0 if quiet_threads.NEEDED else 2.0)
         except Exception:
             proc.kill()
 
@@ -156,11 +198,15 @@ class NativeStreamerProcess:
                 self.stats["last_error"] = f"bcc-streamer input: {exc}"
 
     def _read_loop(self):
+        with quiet_threads.worker():
+            self._read_events()
+
+    def _read_events(self):
         import json
         proc = self._proc
         if proc is None:
             return
-        for line in proc.stdout:
+        for line in _lines(proc.stdout):
             try:
                 event = json.loads(line)
             except ValueError:

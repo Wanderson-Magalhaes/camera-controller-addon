@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ###############################################################################
 import bpy
+from contextlib import contextmanager
 import socket
 import math
 import time
@@ -209,6 +210,14 @@ def frame_update_timer():
     # Return None so that the timer doesn't repeat automatically.
     return None
 
+@contextmanager
+def safe_temp_override(**members):
+    """``temp_override`` for running operators, safe next to the streaming threads."""
+    from .quiet_threads import quiet
+    with quiet(), bpy.context.temp_override(**members):
+        yield
+
+
 def push_undo(message: str = "Remote change"):
     """
     Push the current state to Blender's undo stack, always using a valid
@@ -226,7 +235,7 @@ def push_undo(message: str = "Remote change"):
                              'TIMELINE'}:
                 region = next((r for r in area.regions if r.type == 'WINDOW'),
                               area.regions[-1])
-                with bpy.context.temp_override(window=bpy.context.window,
+                with safe_temp_override(window=bpy.context.window,
                                                area=area,
                                                region=region):
                     if bpy.ops.ed.undo_push.poll():
@@ -263,7 +272,7 @@ def invoke_with_ui_context(op_callable, **kwargs):
                                   area.regions[-1])
                     
                     # Create safe context override
-                    with bpy.context.temp_override(window=bpy.context.window,
+                    with safe_temp_override(window=bpy.context.window,
                                                    area=area,
                                                    region=region):
                         try:

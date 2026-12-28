@@ -23,7 +23,7 @@ try:
         normalize_jpeg_quality,
     )
     from .screen_capture_source import ScreenCaptureSource
-    from . import video_stream
+    from . import quiet_threads, video_stream
 except ImportError:  # Direct execution: python blender_camera_controller/stream_server.py
     from streaming_settings import (
         CAPTURE_BACKEND_DEFAULT,
@@ -33,10 +33,13 @@ except ImportError:  # Direct execution: python blender_camera_controller/stream
         normalize_jpeg_quality,
     )
     from screen_capture_source import ScreenCaptureSource
+    import quiet_threads
     import video_stream
 
 _STREAM_SERVER_DEBUG = False
 ACCESS_COOKIE = "bcc_access"
+# Between looks for a new MJPEG client or capture area while no frame is needed.
+IDLE_CAPTURE_WAIT_S = 0.1 if quiet_threads.NEEDED else 0.03
 
 def _debug_print(*args, **kwargs):
     if _STREAM_SERVER_DEBUG:
@@ -296,11 +299,16 @@ class AdvancedFrameBuffer:
                     return frame_packet
 
                 remaining = deadline - time.monotonic()
-                if remaining <= 0:
+                if remaining <= 0 or quiet_threads.requested():
                     return None
 
                 self.buffer_condition.wait(timeout=remaining)
     
+    def wake_clients(self):
+        """Let the waiting clients reach ``quiet_threads.checkpoint()``."""
+        with self.buffer_condition:
+            self.buffer_condition.notify_all()
+
     def get_current_frame(self):
         """Get the current frame without removing from queue (legacy compatibility)"""
         with self.frame_lock:
@@ -494,6 +502,7 @@ class WebScreenStreamer:
         templates_dir = os.path.join(addon_dir, 'templates')
         
         self.app = Flask(__name__, template_folder=templates_dir)
+        self.app.wsgi_app = quiet_threads.guard_wsgi(self.app.wsgi_app)
         
         # Configure Flask for production
         self.app.config.update(
@@ -618,6 +627,10 @@ class WebScreenStreamer:
                name="BCCVideoSetup", daemon=True).start()
 
     def _start_video_publisher(self, config, generation):
+        with quiet_threads.worker(patience=2.0):  # starting a process can take a moment
+            self._start_video_publisher_now(config, generation)
+
+    def _start_video_publisher_now(self, config, generation):
         try:
             key = bytes.fromhex(config.get("key") or "")
         except ValueError:
@@ -821,8 +834,9 @@ class WebScreenStreamer:
             def generate_wrapper():
                 """Wrapper for the generator to handle waitress compatibility"""
                 try:
-                    for chunk in self.generate_frames_shared(client_id):
-                        yield chunk
+                    with quiet_threads.worker(self.shared_buffer.wake_clients):
+                        for chunk in self.generate_frames_shared(client_id):
+                            yield chunk
                 except Exception as e:
                     print(f"[ERROR] Stream generator error: {e}")
                     # Send error frame
@@ -931,6 +945,7 @@ class WebScreenStreamer:
         try:
             yield MJPEG_BOUNDARY
             while self.is_running.is_set():
+                quiet_threads.checkpoint()
                 try:
                     # Get frame from shared buffer
                     frame_packet = self.shared_buffer.get_frame(client_id, timeout=frame_timeout)
@@ -1013,6 +1028,7 @@ class WebScreenStreamer:
                 warmup_complete = False
                 
                 while self.is_running.is_set():
+                    quiet_threads.checkpoint()
                     try:
                         video = self.video_publisher
                         video_active = video is not None and video.has_subscribers()
@@ -1026,11 +1042,11 @@ class WebScreenStreamer:
                                 pass
                             if not mjpeg_active:
                                 warmup_complete = True
-                                time.sleep(0.03)
+                                quiet_threads.sleep(IDLE_CAPTURE_WAIT_S)
                                 continue
                             video_active = False
                         if warmup_complete and not mjpeg_active and not video_active:
-                            time.sleep(0.03)
+                            quiet_threads.sleep(IDLE_CAPTURE_WAIT_S)
                             continue
 
                         # Get updated capture area (in case it changed)
@@ -1135,7 +1151,7 @@ class WebScreenStreamer:
                         
                     except Exception as e:
                         print(f"[!] Error in screen capture frame: {e}")
-                        time.sleep(0.1)
+                        quiet_threads.sleep(0.1)
                         
         except Exception as e:
             print(f"[!] Error in screen capture loop: {e}")
@@ -1149,6 +1165,10 @@ class WebScreenStreamer:
         
         _debug_print("[DEBUG] Screen capture loop ended")
 
+    def _run_capture_loop(self):
+        with quiet_threads.worker():
+            self.screen_capture_loop()
+
     def start(self):
         """Start the server with production or development configuration"""
         try:
@@ -1156,7 +1176,7 @@ class WebScreenStreamer:
             
             # Start capture thread first
             _debug_print("[DEBUG] Starting capture thread...")
-            self.capture_thread = Thread(target=self.screen_capture_loop, daemon=True)
+            self.capture_thread = Thread(target=self._run_capture_loop, daemon=True)
             self.capture_thread.start()
             
             # Wait for capture thread to initialize and capture first frame
@@ -1167,7 +1187,7 @@ class WebScreenStreamer:
                 if self.shared_buffer.get_current_frame() is not None:
                     _debug_print("[DEBUG] First frame captured, ready to serve")
                     break
-                time.sleep(0.1)
+                quiet_threads.sleep(0.1)
                 wait_count += 1
             
             if self.shared_buffer.get_current_frame() is None:
@@ -1307,7 +1327,7 @@ class WebScreenStreamer:
         """Start with Flask's development server"""
         print("[+] Starting Flask development server...")
         self.server = make_server(self.host, self.port, self.app, threaded=True)
-        self.server.serve_forever()
+        quiet_threads.serve(self.server)
 
     def _get_current_capture_area(self, monitors):
         """Get current capture area in MSS format, checking for real-time updates"""

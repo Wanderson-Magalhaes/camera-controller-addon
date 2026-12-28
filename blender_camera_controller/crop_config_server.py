@@ -114,6 +114,8 @@ class CropConfigServer:
         templates_dir = os.path.join(addon_dir, 'templates')
         
         self.app = Flask(__name__, template_folder=templates_dir)
+        from .quiet_threads import guard_wsgi
+        self.app.wsgi_app = guard_wsgi(self.app.wsgi_app)
         self.port = port
         
         # Every route needs this server's random access token: the page Blender opens carries it
@@ -499,7 +501,8 @@ class CropConfigServer:
             
             # Create server using werkzeug make_server for proper shutdown capability
             self.server = make_server('0.0.0.0', self.port, self.app, threaded=True)
-            self.server.serve_forever()
+            from . import quiet_threads
+            quiet_threads.serve(self.server)
             
         except Exception as e:
             debug_print(f"Error starting crop configuration server: {e}")

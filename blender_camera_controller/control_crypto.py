@@ -15,7 +15,7 @@ bytes, authenticated) followed by the sealed JSON and its 16-byte tag.
 * Replay: each (epoch, counter) is accepted once; a 64-wide window per epoch
   tolerates UDP reordering. A captured command sent again is dropped.
 
-No ``bpy`` here: used from the UDP thread and from senders on any thread.
+No ``bpy`` here: used by the UDP receiver and by senders on any thread.
 """
 
 from __future__ import annotations

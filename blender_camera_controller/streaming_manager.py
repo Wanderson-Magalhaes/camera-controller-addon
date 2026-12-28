@@ -568,7 +568,9 @@ def _streaming_thread_runner():
         if streaming_server:
             # Ensure no direct Blender API access in streaming thread
             debug_print("Starting streaming server from thread (no Blender API access)")
-            streaming_server.start()
+            from . import quiet_threads
+            with quiet_threads.worker():
+                streaming_server.start()
     except Exception as e:
         debug_print(f"Streaming server error: {e}")
     finally:

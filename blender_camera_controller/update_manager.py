@@ -116,7 +116,8 @@ def _restart_services_after_reload():
         operator = getattr(getattr(bpy.ops, category), name)
         window_manager = bpy.context.window_manager
         window = window_manager.windows[0] if window_manager.windows else None
-        with bpy.context.temp_override(window=window):
+        from .utils import safe_temp_override
+        with safe_temp_override(window=window):
             operator()
     except Exception as error:
         print(f"Camera Controller: Start Server after the update failed (attempt {_restart_attempts}): {error}")
@@ -263,7 +264,8 @@ def _show_restart_popup() -> None:
 
         window_manager = bpy.context.window_manager
         window = window_manager.windows[0] if window_manager.windows else None
-        with bpy.context.temp_override(window=window):
+        from .utils import safe_temp_override
+        with safe_temp_override(window=window):
             window_manager.popup_menu(draw, title="Restart Blender", icon='INFO')
     except Exception as error:
         print(f"Camera Controller: Could not show the restart message: {error}")
@@ -524,5 +526,5 @@ def get_ui_state() -> dict[str, Any]:
 
 
 def is_busy_for_app_update() -> bool:
-    """Whether a new package from the app must be refused. Read from the UDP thread."""
+    """Whether a new package from the app must be refused. Read by the UDP receiver."""
     return _runtime.job is not None or _runtime.received is not None

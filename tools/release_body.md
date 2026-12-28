@@ -1,14 +1,8 @@
 ## What's new in this version
 
-- **The QR code always appears.** After copying your settings from an older Blender version, the
-  panel could show "QR Code not available". The add-on now makes the QR code by itself, without
-  extra Python packages.
-- **Pair with a PIN.** The panel also shows a 6-character PIN. If you cannot scan the QR code, type
-  the IP address and port in the app, tap Connect, and enter the PIN. This needs app 2.8.3.
-- **Packages from another Blender version are repaired.** The add-on now detects Python packages
-  that were copied from another Blender version and installs them again.
-
-The Light edition has no changes; only its version number follows the full edition.
+- **Fixed a crash that could close Blender 4.2 to 5.0** while the phone was connected, most often
+  when a recording finished or when you used Undo. Blender 5.1 and newer were not affected. This
+  fix is in the full and Light editions.
 
 ## Works with app 2.8.0 and newer
 

@@ -4,7 +4,7 @@
 ###############################################################################
 import bpy
 import webbrowser
-from .utils import debug_print, is_port_available, push_undo
+from .utils import debug_print, is_port_available, push_undo, safe_temp_override
 from . import playback_audio
 
 # Import viewport capture functions for camera streaming
@@ -90,7 +90,9 @@ class BCC_OT_udp_server_start(bpy.types.Operator):
             bpy.app.timers.register(save_rotation_baseline, first_interval=0)
             bpy.app.timers.register(save_position_baseline, first_interval=0)
 
-        start_server(server_port)
+        if start_server(server_port) is False:
+            self.report({"ERROR"}, f"Could not open UDP port {server_port}")
+            return {"CANCELLED"}
         self.report({"INFO"}, f"Server started on port {server_port}")
         
         if not generate_qr_code():
@@ -685,7 +687,7 @@ class BCC_OT_undo(bpy.types.Operator):
                              'DOPESHEET_EDITOR', 'TIMELINE'}:
                 region = next((r for r in area.regions if r.type == 'WINDOW'),
                               area.regions[-1])
-                with context.temp_override(window=context.window,
+                with safe_temp_override(window=context.window,
                                            area=area,
                                            region=region):
                     if bpy.ops.ed.undo.poll():

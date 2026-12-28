@@ -29,6 +29,8 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -43,6 +45,9 @@ CHECKSUMS_ASSET = "SHA256SUMS.txt"
 MAX_PACKAGE_BYTES = 64 * 1024 * 1024
 REQUEST_TIMEOUT_S = 15
 STARTUP_DELAY_S = 12.0
+# In Blender 4.2 to 5.0 (Python 3.11), Python work in a second thread can close Blender when any
+# add-on runs an operator under ``temp_override``, so the check runs in its own process there.
+CHECK_IN_PROCESS = sys.version_info < (3, 12)
 
 STATE_IDLE = "IDLE"
 STATE_DISABLED = "DISABLED"
@@ -52,6 +57,8 @@ STATE_AVAILABLE = "AVAILABLE"
 STATE_ERROR = "ERROR"
 
 _PACKAGE = __package__ or "blender_camera_controller"
+if __name__ == "__main__":  # the check process, see _start_process
+    _PACKAGE = sys.argv[1]
 EDITION_ID = "blender_camera_controller_light" if _PACKAGE.endswith("_light") else "blender_camera_controller"
 WORKSPACE_ROOT = Path(tempfile.gettempdir()) / (
     "blender-camera-controller-light-updates" if EDITION_ID.endswith("_light") else "blender-camera-controller-updates"
@@ -242,12 +249,14 @@ def start_check(manual: bool = True, on_done=None) -> bool:
     _result = None
     version = _current_version
 
-    def run():
-        global _result
-        _result = check_and_download(version)
+    _worker = _start_process(version) if CHECK_IN_PROCESS else None
+    if _worker is None:
+        def run():
+            global _result
+            _result = check_and_download(version)
 
-    _worker = threading.Thread(target=run, name="BCCGitHubUpdate", daemon=True)
-    _worker.start()
+        _worker = threading.Thread(target=run, name="BCCGitHubUpdate", daemon=True)
+        _worker.start()
     try:
         import bpy
         if not bpy.app.timers.is_registered(_poll):
@@ -255,6 +264,45 @@ def start_check(manual: bool = True, on_done=None) -> bool:
     except Exception:
         pass
     return True
+
+
+class _CheckProcess:
+    """``check_and_download`` in Blender's own Python, outside Blender. Same use as a thread."""
+
+    def __init__(self, process):
+        self._process = process
+
+    def is_alive(self) -> bool:
+        global _result
+        if self._process is None:
+            return False
+        if self._process.poll() is None:
+            return True
+        output = self._process.communicate()[0]
+        self._process = None
+        try:
+            _result = json.loads(output.decode("utf-8").splitlines()[-1])
+        except (ValueError, IndexError):
+            _result = None
+        return False
+
+
+def _start_process(version):
+    folder = Path(sys.prefix)
+    if sys.platform == "win32":
+        python = folder / "bin" / "python.exe"
+    else:
+        python = folder / "bin" / f"python{sys.version_info[0]}.{sys.version_info[1]}"
+    if not python.is_file():
+        return None
+    command = [str(python), "-I", "-B", str(Path(__file__).resolve()), EDITION_ID,
+               ".".join(map(str, version)), LATEST_RELEASE_API]
+    try:
+        return _CheckProcess(subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+    except OSError:
+        return None
 
 
 def _poll():
@@ -302,3 +350,8 @@ def _redraw() -> None:
 def get_state() -> dict:
     with _lock:
         return dict(_state)
+
+
+if __name__ == "__main__":
+    LATEST_RELEASE_API = sys.argv[3]
+    print(json.dumps(check_and_download(parse_version(sys.argv[2]))))

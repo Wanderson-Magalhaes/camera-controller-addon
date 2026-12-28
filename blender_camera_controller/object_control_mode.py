@@ -24,6 +24,7 @@ from .smooth_filter import (
     SmoothWorldTrackingFilter,
 )
 from .utils import (
+    safe_temp_override,
     debug_print,
     invoke_with_ui_context,
     push_undo,
@@ -1999,7 +2000,7 @@ def apply_butterworth_smoothing():
         if bpy.context.object and bpy.context.object.mode != "OBJECT":
             for area in bpy.context.screen.areas:
                 if area.type == "VIEW_3D":
-                    with bpy.context.temp_override(area=area):
+                    with safe_temp_override(area=area):
                         if bpy.ops.object.mode_set.poll():
                             bpy.ops.object.mode_set(mode="OBJECT")
                     break
@@ -2021,12 +2022,12 @@ def apply_butterworth_smoothing():
         ]
         if compatible_areas:
             graph_area = compatible_areas[0]
-            with bpy.context.temp_override(area=graph_area):
+            with safe_temp_override(area=graph_area):
                 graph_area.type = "GRAPH_EDITOR"
         else:
             for area in bpy.context.screen.areas:
                 if area.type == "VIEW_3D":
-                    with bpy.context.temp_override(area=area):
+                    with safe_temp_override(area=area):
                         bpy.ops.screen.area_split(direction="VERTICAL", factor=0.95)
                     graph_candidates = [a for a in bpy.context.screen.areas if a.type == "VIEW_3D"]
                     if len(graph_candidates) > 1:
@@ -2040,7 +2041,7 @@ def apply_butterworth_smoothing():
         return False
 
     try:
-        with bpy.context.temp_override(area=graph_area):
+        with safe_temp_override(area=graph_area):
             action = controlled_obj.animation_data.action
             slot = controlled_obj.animation_data.action_slot if hasattr(controlled_obj.animation_data, "action_slot") else None
             fcurves = get_action_fcurves(action, slot)
@@ -2093,7 +2094,7 @@ def apply_butterworth_smoothing():
                         current_graph_area = area
                         break
                 if current_graph_area:
-                    with bpy.context.temp_override(area=current_graph_area):
+                    with safe_temp_override(area=current_graph_area):
                         bpy.ops.screen.area_close()
             except Exception as exc:
                 debug_print(f"Error closing temporary Graph Editor after Object mode smoothing: {exc}")

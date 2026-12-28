@@ -129,7 +129,9 @@ class BCC_OT_udp_server_start_LIGHT(bpy.types.Operator):
         if scene.camera:
             bpy.app.timers.register(save_rotation_baseline, first_interval=0)
             bpy.app.timers.register(save_position_baseline, first_interval=0)
-        start_server(server_port)
+        if start_server(server_port) is False:
+            self.report({"ERROR"}, f"Could not open UDP port {server_port}")
+            return {"CANCELLED"}
         self.report({'INFO'}, f"Light server started on port {server_port}")
         return {'FINISHED'}
 

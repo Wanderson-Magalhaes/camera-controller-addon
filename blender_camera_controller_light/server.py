@@ -30,7 +30,6 @@ from .camera_controller import (
 )
 
 # Server state variables
-server_thread = None
 server_port = 5005  # Default port
 last_received_time = 0  # Timestamp of the last received packet
 
@@ -55,13 +54,12 @@ updating_frame = False
 # Configuration server status variables
 # CRITICAL: Global lock to prevent race conditions in dependency graph handlers
 # Using a real threading.Lock() instead of a plain bool so that concurrent
-# access from the UDP thread and the main thread is properly serialized.
+# access is properly serialized.
 _handler_lock = threading.Lock()
 
-# The UDP listener must never call bpy APIs. Blender owns its Python API on the
-# main thread, so the listener only parses packets and hands them to this
-# mailbox. Continuous motion keeps latest-value semantics instead of growing a
-# queue while Blender is busy.
+# Commands wait here between being received and being run, both on the main thread.
+# Continuous motion keeps latest-value semantics instead of growing a queue while
+# Blender is busy.
 _command_mailbox = Queue()
 _live_input_lock = threading.Lock()
 _latest_camera_motion_command = None
@@ -160,7 +158,7 @@ def _take_latest_live_commands():
 
 
 def _handle_addon_update_packet(data, addr):
-    """Drop the add-on update packets that apps up to 2.7 sent over the network (UDP thread).
+    """Drop the add-on update packets that apps up to 2.7 sent over the network.
 
     Since 2.8.0 updates come only from GitHub (``github_updates``): the network receiver was
     removed, so nobody on the network can offer a package. True when the packet was one of
@@ -175,15 +173,15 @@ def _handle_addon_update_packet(data, addr):
 
 
 def _dispatch_udp_commands_on_main_thread():
-    """Run queued commands from Blender's main-thread timer."""
+    """Receive and run the phone's commands from Blender's main-thread timer."""
     main = get_main_module()
     if main is None:
         return None
 
+    if getattr(main, "server_running", False):
+        _receive_datagrams(main)
 
     if not getattr(main, "server_running", False):
-        if server_thread is not None and server_thread.is_alive():
-            return 0.05
         main.udp_server_cleanup_pending = False
         _clear_command_mailbox()
         return None
@@ -225,7 +223,7 @@ def _start_server_runtime_on_main_thread():
     if main is None:
         return None
     if not getattr(main, "server_running", False):
-        return 0.05 if server_thread is not None and server_thread.is_alive() else None
+        return None
 
     if not _is_object_mode():
         try:
@@ -1550,117 +1548,128 @@ def process_udp_command(cmd, addr):
     except Exception as e:
         _udp_debug_print(f"Error in process_udp_command: {e}")
         
-def udp_server(server_port):
-    """Implement the UDP server to process incoming commands.
-    
-    Args:
-        server_port: The UDP port to bind to. Must be read from bpy on the main
-                     thread (by start_server) before this daemon thread starts,
-                     because bpy.context is not safe to access from a secondary
-                     thread.
-    """
-    main = get_main_module()
-    global last_received_time, packet_counter, current_fps, last_fps_update_time
+# Python work of the UDP listener must stay on Blender's main thread. In Blender builds with
+# Python 3.11 (4.2 to 5.0), an operator run under ``temp_override`` reads the override through
+# the Python API after releasing the GIL whenever another Python thread holds it, and Blender
+# closes with an access violation in python311.dll. A listener thread that decrypts and parses
+# every packet hits that window often, so there is none: a timer drains the socket.
+_MAX_DATAGRAMS_PER_DISPATCH = 512
+_RECEIVE_BUFFER_BYTES = 4 * 1024 * 1024  # what arrives while Blender is busy waits here
+_consecutive_socket_errors = 0
 
-    # server_port is passed in from the main thread — do NOT read bpy here.
+
+def _open_udp_socket(server_port):
+    """Bind the non-blocking UDP socket and mark the server as running. False if it cannot."""
+    global _consecutive_socket_errors
+    main = get_main_module()
+    _close_udp_socket(main)
+    udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        main.udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        main.udp_socket.bind(("", server_port))
+        udp_socket.bind(("", server_port))
+        udp_socket.setblocking(False)
     except OSError as e:
-        _udp_debug_print(f"Unable to bind UDP server on port {server_port}: {e}")
-        if main.udp_socket:
-            try:
-                main.udp_socket.close()
-            except Exception:
-                pass
-        main.udp_socket = None
+        debug_print(f"Unable to bind UDP server on port {server_port}: {e}")
+        udp_socket.close()
         main.server_running = False
-        return
+        return False
+    try:
+        udp_socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, _RECEIVE_BUFFER_BYTES)
+    except OSError as e:
+        _udp_debug_print(f"Warning: could not enlarge the UDP receive buffer: {e}")
     # On Windows, disable the automatic ICMP "Port Unreachable" -> WSAECONNRESET
     # behaviour which otherwise raises error 10054 on recvfrom after the client
-    # closes its UDP socket.  This keeps the server alive instead of breaking
-    # out of the receive loop.
+    # closes its UDP socket.
     if sys.platform == "win32":
         try:
-            import ctypes, ctypes.wintypes
             SIO_UDP_CONNRESET = 0x9800000C
-            main.udp_socket.ioctl(SIO_UDP_CONNRESET, 0)
-            _udp_debug_print("UDP connection-reset behaviour disabled (Windows)")
+            udp_socket.ioctl(SIO_UDP_CONNRESET, 0)
         except Exception as e:
             _udp_debug_print(f"Warning: could not disable UDP connection reset: {e}")
+    _consecutive_socket_errors = 0
+    main.udp_socket = udp_socket
     main.server_running = True
-    consecutive_socket_errors = 0
-    from .phone_gate import PhoneGate
-    gate = main.phone_gate = PhoneGate()
+    return True
 
-    while main.server_running:
+
+def _close_udp_socket(main):
+    """Free the port now; other handlers stop using the socket once it is None."""
+    udp_socket = getattr(main, "udp_socket", None)
+    main.udp_socket = None
+    if udp_socket is not None:
         try:
-            main.udp_socket.settimeout(1.0)
-            data, addr = main.udp_socket.recvfrom(1024)
-            consecutive_socket_errors = 0
-            if _handle_addon_update_packet(data, addr):
-                continue
-            if not gate.admits(addr):
-                # One phone at a time: tell the other phone, so the app can explain it.
-                if gate.should_tell(addr):
-                    from .utils import encode_udp_json
-                    try:
-                        main.udp_socket.sendto(encode_udp_json("device_busy"), addr)
-                    except OSError:
-                        pass
-                continue
-            if b'"client_goodbye"' in data:
-                gate.release(addr)
-                continue
-            gate.mark_active(addr)
-            main.last_client_addr = addr
-            now = time.time()
-            if data:
-                last_received_time = now
-                packet_counter += 1
-                if now - last_fps_update_time >= 1.0:
-                    current_fps = packet_counter
-                    packet_counter = 0
-                    last_fps_update_time = now
+            udp_socket.close()
+        except OSError:
+            pass
 
-                decoded = data.decode("utf-8").strip()
-                if not decoded:
-                    continue
-                commands = decoded.split(";")
-                for token in commands:
-                    cmd = token.strip()
-                    if cmd:
-                        process_udp_command(cmd, addr)
-        except socket.timeout:
-            continue
-        except (ConnectionResetError, OSError) as e:
-            # Ignore WSAECONNRESET (10054) errors that appear when the client
-            # closes its socket – we want to keep the server running so that a
-            # new client can reconnect.
+
+def _receive_datagrams(main):
+    """Handle every datagram that is waiting (main thread, never blocks)."""
+    global _consecutive_socket_errors
+    for _ in range(_MAX_DATAGRAMS_PER_DISPATCH):
+        udp_socket = getattr(main, "udp_socket", None)
+        if udp_socket is None:
+            return
+        try:
+            data, addr = udp_socket.recvfrom(65535)
+        except BlockingIOError:
+            _consecutive_socket_errors = 0
+            return
+        except OSError as e:
+            # The client closed its socket (WSAECONNRESET): a new client can still connect.
             if getattr(e, "errno", None) == 10054 or getattr(e, "winerror", None) == 10054:
-                _udp_debug_print("UDP reset (10054) received – continuing")
                 continue
-            consecutive_socket_errors += 1
-            _udp_debug_print(
-                f"Socket error in server ({consecutive_socket_errors}/3): {e}"
-            )
-            if consecutive_socket_errors >= 3:
-                break
-            time.sleep(0.1 * consecutive_socket_errors)
-            continue
+            _consecutive_socket_errors += 1
+            _udp_debug_print(f"Socket error in server ({_consecutive_socket_errors}/3): {e}")
+            if _consecutive_socket_errors >= 3:
+                _close_udp_socket(main)
+                main.server_running = False
+                main.udp_server_cleanup_pending = True
+            return
+        _consecutive_socket_errors = 0
+        try:
+            _handle_datagram(main, data, addr)
         except Exception as e:
-            _udp_debug_print("Exception in server:", e)
-            break
+            _udp_debug_print(f"Ignored a datagram that could not be handled: {e}")
 
-    if main.udp_socket:
-        main.udp_socket.close()
-        main.udp_socket = None  # Mark as closed so other handlers stop using it
-    main.server_running = False  # Ensure UI knows server has stopped
-    main.udp_server_cleanup_pending = True
+
+def _handle_datagram(main, data, addr):
+    """Admit and queue one datagram."""
+    global last_received_time, packet_counter, current_fps, last_fps_update_time
+    if _handle_addon_update_packet(data, addr):
+        return
+    gate = main.phone_gate
+    if not gate.admits(addr):
+        # One phone at a time: tell the other phone, so the app can explain it.
+        if gate.should_tell(addr):
+            from .utils import encode_udp_json
+            try:
+                main.udp_socket.sendto(encode_udp_json("device_busy"), addr)
+            except OSError:
+                pass
+        return
+    if b'"client_goodbye"' in data:
+        gate.release(addr)
+        return
+    gate.mark_active(addr)
+    main.last_client_addr = addr
+    now = time.time()
+    if not data:
+        return
+    last_received_time = now
+    packet_counter += 1
+    if now - last_fps_update_time >= 1.0:
+        current_fps = packet_counter
+        packet_counter = 0
+        last_fps_update_time = now
+    for token in data.decode("utf-8").split(";"):
+        cmd = token.strip()
+        if cmd:
+            process_udp_command(cmd, addr)
+
 
 def start_server(port):
     """Start the UDP server"""
-    global server_thread, packet_counter, current_fps, last_fps_update_time
+    global packet_counter, current_fps, last_fps_update_time
     global last_camera_inventory_signature, _udp_debug_enabled
     global _rate_window_started_at
     main = get_main_module()
@@ -1678,15 +1687,13 @@ def start_server(port):
     from .utils import get_local_ip
     main.server_ip = get_local_ip()
     
-    # Read the UDP port on the main thread before spawning the daemon so that
-    # the secondary thread never needs to touch bpy.context.
-    udp_port = bpy.context.scene.udp_port_light
-    server_thread = threading.Thread(target=udp_server, args=(udp_port,), daemon=True)
-    server_thread.start()
+    from .phone_gate import PhoneGate
+    main.phone_gate = PhoneGate()
+    if not _open_udp_socket(bpy.context.scene.udp_port_light):
+        return False
     debug_print(f"Server started on {main.server_ip}:{port}")
 
-    # These timers are registered from the operator/main thread. The receiver
-    # thread performs socket I/O only and never touches bpy.
+    # The first timer also receives: there is no listener thread (see _open_udp_socket).
     if not bpy.app.timers.is_registered(_dispatch_udp_commands_on_main_thread):
         bpy.app.timers.register(_dispatch_udp_commands_on_main_thread, first_interval=0)
     bpy.app.timers.register(_start_server_runtime_on_main_thread, first_interval=0)
@@ -1772,7 +1779,9 @@ def stop_server():
         object_control_mode.reset_runtime_state()
     except Exception as e:
         debug_print(f"Error resetting Object mode state: {e}")
-    
+    _close_udp_socket(main)
+
+
 def stop_server_and_cleanup():
     """Run the same complete cleanup used by the sidebar Stop Server action."""
     stop_server()
@@ -1788,7 +1797,6 @@ def _stop_server_for_lifecycle_event(event_name):
     server_is_starting_or_running = (
         bool(getattr(main, "server_running", False))
         or getattr(main, "udp_socket", None) is not None
-        or (server_thread is not None and server_thread.is_alive())
     )
     if not server_is_starting_or_running:
         return
